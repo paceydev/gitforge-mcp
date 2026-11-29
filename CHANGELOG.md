@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+- Update `url` to resolve RUSTSEC-2026-0592.
+
 ## [0.2.0] - 2026-11-19
 
 First public release, with native archives for macOS, Linux and Windows on x64 and ARM64, SHA-256 checksums and GitHub build attestations. Platform publisher signing is planned.
