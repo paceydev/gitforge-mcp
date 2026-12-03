@@ -306,7 +306,7 @@ async fn woodpecker_cancels_restarts_dispatches_and_lists_agents() {
         .get(
             "/api/agents",
             json!([{ "id": 1, "name": "runner-1", "platform": "linux/amd64", "backend": "local",
-                     "last_contact": chrono_now(), "org_id": -1, "token": "never shown" }]),
+                     "last_contact": unix_now(), "org_id": -1, "token": "never shown" }]),
         )
         .await;
     setup
@@ -397,7 +397,7 @@ async fn without_a_woodpecker_token_its_pipelines_are_read_only() {
     client.cancel().await.unwrap();
 }
 
-fn chrono_now() -> i64 {
+fn unix_now() -> i64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap()

@@ -23,7 +23,7 @@
 
 use std::collections::BTreeMap;
 
-use chrono::{DateTime, SecondsFormat, Utc};
+use jiff::Timestamp;
 use serde::Deserialize;
 use url::Url;
 
@@ -428,9 +428,9 @@ fn steps(describe: &Describe) -> Vec<Step> {
 
 fn time_of(millis: i64) -> Option<String> {
     (millis > 0)
-        .then(|| DateTime::<Utc>::from_timestamp_millis(millis))
+        .then(|| Timestamp::from_millisecond(millis).ok())
         .flatten()
-        .map(|t| t.to_rfc3339_opts(SecondsFormat::Secs, true))
+        .map(|t| t.strftime("%Y-%m-%dT%H:%M:%SZ").to_string())
 }
 
 /// `job` (from a status) as the build it links to reports it. A build

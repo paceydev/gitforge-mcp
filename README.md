@@ -20,7 +20,7 @@ curl --proto '=https' --tlsv1.2 -fsSL https://raw.githubusercontent.com/paceydev
 
 The Linux installer verifies the archive checksum and installs into `~/.local/bin`. Homebrew installation is planned. The first release binaries are unsigned; [installation details](docs/src/guide/getting-started.md) explain checksums, attestations and platform security prompts.
 
-To build from source, install Rust 1.89 or later, then run:
+To build from source, install Rust 1.100 or later, then run:
 
 ```sh
 cargo install --locked --git https://github.com/paceydev/gitforge-mcp --tag v0.2.0 gitforge-mcp

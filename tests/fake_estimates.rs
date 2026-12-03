@@ -76,7 +76,7 @@ async fn start(dir: &tempfile::TempDir, forge: &MockServer) -> common::Client {
 async fn gitea_with_history(dir: &std::path::Path, sha: &str) -> MockServer {
     let forge = fake_gitea("1.25.3").await;
     mount_history(&forge).await;
-    let started = (chrono::Utc::now() - chrono::Duration::minutes(4)).to_rfc3339();
+    let started = (jiff::Timestamp::now() - jiff::SignedDuration::from_mins(4)).to_string();
     Mock::given(method("GET"))
         .and(path("/api/v1/repos/acme/widgets/actions/runs"))
         .and(query_param("head_sha", sha))
@@ -133,6 +133,13 @@ async fn a_running_run_is_estimated_from_runs_with_its_jobs_and_history_is_kept(
     assert_eq!(eta["matched_job_set"], true, "{status}");
     assert_eq!(eta["pass"]["samples"], 3, "{status}");
     assert_eq!(eta["pass"]["median_seconds"], 900, "{status}");
+    let pass = &eta["pass"];
+    let likely: jiff::Timestamp = pass["likely_at"].as_str().unwrap().parse().unwrap();
+    let latest: jiff::Timestamp = pass["latest_at"].as_str().unwrap().parse().unwrap();
+    assert_eq!(
+        (latest - likely).as_secs(),
+        pass["p90_seconds"].as_i64().unwrap() - 900
+    );
     assert!(
         eta["basis"]
             .as_str()

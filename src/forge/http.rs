@@ -524,7 +524,7 @@ impl Http {
         if status.is_success() {
             return Ok(resp);
         }
-        let limit = rate_limit(resp.headers(), chrono::Utc::now().timestamp());
+        let limit = rate_limit(resp.headers(), jiff::Timestamp::now().as_second());
         // Forges explain a refusal in a JSON `message`, often naming the
         // scope the token lacks; GitHub adds an `errors` list to a 422. A
         // proxy's refusal has none.
@@ -653,11 +653,11 @@ fn rate_limit(headers: &header::HeaderMap, now_unix: i64) -> Option<String> {
     }
     let reset = value("x-ratelimit-reset").and_then(|v| v.trim().parse::<i64>().ok());
     Some(
-        match reset.and_then(|r| chrono::DateTime::from_timestamp(r, 0)) {
+        match reset.and_then(|r| jiff::Timestamp::from_second(r).ok()) {
             Some(at) => format!(
                 "the hourly request quota is used up until {} ({} minutes from now)",
-                at.format("%H:%M UTC"),
-                u64::try_from(at.timestamp() - now_unix)
+                at.strftime("%H:%M UTC"),
+                u64::try_from(at.as_second() - now_unix)
                     .unwrap_or(0)
                     .div_ceil(SECONDS_PER_MINUTE)
             ),
