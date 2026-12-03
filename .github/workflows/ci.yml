@@ -28,9 +28,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: rustup toolchain install 1.89.0 --profile minimal --component rustfmt,clippy
-      - run: cargo +1.89.0 fmt --check
-      - run: cargo +1.89.0 clippy --locked --all-targets -- -D warnings
+      - run: rustup toolchain install 1.100.1 --profile minimal --component rustfmt,clippy
+      - run: cargo +1.100.1 fmt --check
+      - run: cargo +1.100.1 clippy --locked --all-targets -- -D warnings
       - run: scripts/check-clean.sh
       - name: Credential scan
         run: |
@@ -77,9 +77,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: rustup toolchain install 1.89.0 --profile minimal --target '${{ matrix.target }}'
-      - run: cargo +1.89.0 test --locked --target '${{ matrix.target }}'
-      - run: cargo +1.89.0 build --release --locked --target '${{ matrix.target }}'
+      - run: rustup toolchain install 1.100.1 --profile minimal --target '${{ matrix.target }}'
+      - run: cargo +1.100.1 test --locked --target '${{ matrix.target }}'
+      - run: cargo +1.100.1 build --release --locked --target '${{ matrix.target }}'
       - run: python3 scripts/release/package.py '${{ matrix.target }}'
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -95,8 +95,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: rustup toolchain install 1.89.0 --profile minimal
-      - run: cargo +1.89.0 install mdbook --version 0.5.4 --locked
+      - run: rustup toolchain install 1.100.1 --profile minimal
+      - run: cargo +1.100.1 install mdbook --version 0.5.4 --locked
       - run: scripts/docs/build.sh
 
   contracts:
@@ -106,10 +106,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: rustup toolchain install 1.89.0 --profile minimal
+      - run: rustup toolchain install 1.100.1 --profile minimal
       - name: Real forge and provider contracts
         env:
-          RUSTUP_TOOLCHAIN: 1.89.0
+          RUSTUP_TOOLCHAIN: 1.100.1
         run: scripts/contract/run-local.sh
 
   gate:

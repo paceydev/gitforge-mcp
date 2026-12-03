@@ -15,7 +15,7 @@
 //!   pages use the number. Passing one for the other succeeds and returns an
 //!   unrelated run.
 
-use chrono::{DateTime, FixedOffset};
+use jiff::Timestamp;
 use serde::Serialize;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -550,16 +550,16 @@ fn state_word(s: State) -> &'static str {
 pub fn seconds_between(start: Option<&str>, end: Option<&str>) -> Option<i64> {
     let start = parse_time(start?)?;
     let end = parse_time(end?)?;
-    let secs = (end - start).num_seconds();
+    let secs = (end - start).as_secs();
     (secs >= 0).then_some(secs)
 }
 
-pub fn parse_time(raw: &str) -> Option<DateTime<FixedOffset>> {
+pub fn parse_time(raw: &str) -> Option<Timestamp> {
     // Forges report never-set times as the zero time; treat those as absent.
     if raw.is_empty() || raw.starts_with("0001-01-01") || raw.starts_with("1970-01-01") {
         return None;
     }
-    DateTime::parse_from_rfc3339(raw).ok()
+    raw.parse().ok()
 }
 
 /// A run a dispatch started, as far as the forge says. Gitea before 1.26

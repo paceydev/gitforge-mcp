@@ -793,7 +793,7 @@ async fn reviews_read_resolution_from_graphql() {
 async fn a_running_run_gets_an_eta_from_its_workflow_history_and_a_queue_wait() {
     let dir = tempfile::tempdir().unwrap();
     let (forge, sha) = fake_github(dir.path(), true).await;
-    let started = (chrono::Utc::now() - chrono::Duration::minutes(2)).to_rfc3339();
+    let started = (jiff::Timestamp::now() - jiff::SignedDuration::from_mins(2)).to_string();
     let mut running = run(9020, &sha, "in_progress", None, 1);
     running["run_started_at"] = json!(started);
     let mut deploy = job(22, "deploy", "queued", None);

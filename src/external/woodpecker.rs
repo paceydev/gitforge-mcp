@@ -12,7 +12,7 @@
 
 use std::collections::BTreeMap;
 
-use chrono::{DateTime, SecondsFormat, Utc};
+use jiff::Timestamp;
 use serde::Deserialize;
 use url::Url;
 
@@ -225,9 +225,9 @@ fn workflow_state(pipeline: State, raw: &str) -> State {
 
 fn time(unix: i64) -> Option<String> {
     (unix > 0)
-        .then(|| DateTime::<Utc>::from_timestamp(unix, 0))
+        .then(|| Timestamp::from_second(unix).ok())
         .flatten()
-        .map(|t| t.to_rfc3339_opts(SecondsFormat::Secs, true))
+        .map(|t| t.strftime("%Y-%m-%dT%H:%M:%SZ").to_string())
 }
 
 fn seconds(started: i64, finished: i64) -> Option<i64> {
@@ -668,7 +668,7 @@ impl Woodpecker {
         let agents: Vec<Agent> = self.http.get_json(&agents_url).await?;
         let queue: QueueInfo = self.http.get_json(&queue_url).await?;
         let busy: Vec<u64> = queue.running.iter().flatten().map(|t| t.agent_id).collect();
-        let runners = to_runners(&agents, &busy, Utc::now().timestamp());
+        let runners = to_runners(&agents, &busy, Timestamp::now().as_second());
         let waiting = waiting_jobs(queue.pending.as_deref().unwrap_or_default(), self.repo_id);
         let scopes = vec![ScopeOutcome {
             scope: Scope::Instance,

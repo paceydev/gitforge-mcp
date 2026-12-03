@@ -510,7 +510,7 @@ async fn a_running_run_gets_an_estimate_from_its_history() {
 
     let dir = tempfile::tempdir().unwrap();
     let sha = one_commit(dir.path());
-    let started = (chrono::Utc::now() - chrono::Duration::minutes(4)).to_rfc3339();
+    let started = (jiff::Timestamp::now() - jiff::SignedDuration::from_mins(4)).to_string();
     let forge = gitea_with_run(
         dir.path(),
         &sha,

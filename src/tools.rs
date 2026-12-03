@@ -364,7 +364,7 @@ type Histories = std::collections::HashMap<(String, String, String), estimate::S
 /// jobs wait for where no runner is free, and what else is on the runners
 /// of a run that has gone on longer than usual.
 async fn estimates(session: &Session, runs: &[Run], histories: &mut Histories) -> Vec<Eta> {
-    let now = chrono::Utc::now();
+    let now = jiff::Timestamp::now();
     let mut unfinished = Vec::new();
     // CI outside the forge has no run history to learn from here.
     for run in runs

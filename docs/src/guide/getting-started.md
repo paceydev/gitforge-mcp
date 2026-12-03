@@ -75,7 +75,7 @@ Each release also includes the attestation bundle as `attestation.json`.
 
 ### From source
 
-Requires Rust 1.89 or later:
+Requires Rust 1.100 or later:
 
 ```sh
 cargo install --locked --git https://github.com/paceydev/gitforge-mcp --tag v0.2.0 gitforge-mcp

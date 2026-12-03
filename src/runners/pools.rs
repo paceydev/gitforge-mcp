@@ -16,7 +16,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use serde::Serialize;
 
 use super::jobs::{ActiveJob, Activity};
@@ -86,7 +86,7 @@ pub fn pools(
     jobs: &[ActiveJob],
     runners_complete: bool,
     hosted: impl Fn(&[String]) -> bool,
-    now: DateTime<Utc>,
+    now: Timestamp,
 ) -> Vec<Pool> {
     let mut by_labels: BTreeMap<Vec<String>, Vec<&ActiveJob>> = BTreeMap::new();
     for job in jobs.iter().filter(|j| !hosted(&j.labels)) {
@@ -112,7 +112,7 @@ fn pool(
     labels: Vec<String>,
     jobs: &[&ActiveJob],
     runners_complete: bool,
-    now: DateTime<Utc>,
+    now: Timestamp,
 ) -> Pool {
     let (idle, busy, offline) = matching(runners, &labels);
     let running: Vec<&&ActiveJob> = jobs
@@ -137,7 +137,7 @@ fn pool(
         .filter(|j| j.activity == Activity::Waiting)
         .filter_map(|j| j.queued_at.as_deref().and_then(ci::parse_time))
         .min()
-        .map(|t| (now - t.with_timezone(&Utc)).num_seconds().max(0));
+        .map(|t| (now - t).as_secs().max(0));
     let mut pool = Pool {
         labels,
         runners_idle: idle,
@@ -291,7 +291,7 @@ mod tests {
         }
     }
 
-    fn now() -> DateTime<Utc> {
+    fn now() -> Timestamp {
         "2026-11-17T10:00:00Z".parse().unwrap()
     }
 

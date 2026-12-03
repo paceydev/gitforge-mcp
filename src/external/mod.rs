@@ -185,13 +185,13 @@ pub async fn discover(
         let connected =
             tokio::time::timeout(CONNECT_TIMEOUT, connect(&candidate, full_name, config))
                 .await
-                .unwrap_or_else(|_| Err(unanswered(&candidate)));
+                .unwrap_or_else(|_| Err(Box::new(unanswered(&candidate))));
         match connected {
             Ok(provider) => {
                 systems.push(provider.system.clone());
                 providers.push(provider);
             }
-            Err(system) => systems.push(system),
+            Err(system) => systems.push(*system),
         }
     }
     (systems, providers)
@@ -232,7 +232,7 @@ async fn connect(
     candidate: &Candidate,
     full_name: &str,
     config: &Config,
-) -> Result<Provider, CiSystem> {
+) -> Result<Provider, Box<CiSystem>> {
     let lookup = config
         .ci
         .get(&candidate.host)
@@ -263,7 +263,7 @@ async fn connect_woodpecker(
     system: CiSystem,
     credential: Option<auth::Credential>,
     full_name: &str,
-) -> Result<Provider, CiSystem> {
+) -> Result<Provider, Box<CiSystem>> {
     let connected = Woodpecker::connect(
         &candidate.host,
         &candidate.base_url,
@@ -274,7 +274,7 @@ async fn connect_woodpecker(
     .await;
     connected
         .map(|c| Provider::woodpecker(system.clone(), c))
-        .map_err(|e| unusable(system, e, full_name))
+        .map_err(|e| Box::new(unusable(system, e, full_name)))
 }
 
 async fn connect_jenkins(
@@ -282,13 +282,13 @@ async fn connect_jenkins(
     mut system: CiSystem,
     credential: Option<auth::Credential>,
     username: Option<&str>,
-) -> Result<Provider, CiSystem> {
+) -> Result<Provider, Box<CiSystem>> {
     let Ok(credential) = jenkins::basic(credential, username) else {
         system.problem = Some(format!(
             "Jenkins takes its API token with the user it belongs to: set username in [ci.\"{}\"], or store the token as user:token",
             candidate.host
         ));
-        return Err(system);
+        return Err(Box::new(system));
     };
     let connected = Jenkins::connect(
         &candidate.host,
@@ -299,18 +299,20 @@ async fn connect_jenkins(
     .await;
     connected
         .map(|c| Provider::jenkins(system.clone(), c))
-        .map_err(|e| unusable(system, e, "the jobs its statuses link to"))
+        .map_err(|e| Box::new(unusable(system, e, "the jobs its statuses link to")))
 }
 
 /// The kind configured for a candidate, or what it turns out to be.
-async fn kind_of(candidate: &Candidate, tried: &[Attempt]) -> Result<CiKind, CiSystem> {
+async fn kind_of(candidate: &Candidate, tried: &[Attempt]) -> Result<CiKind, Box<CiSystem>> {
     if let Some(kind) = candidate.kind {
         return Ok(kind);
     }
-    identify(candidate).await.map_err(|problem| CiSystem {
-        tried: tried.to_vec(),
-        problem: Some(problem),
-        ..system_of(candidate, None)
+    identify(candidate).await.map_err(|problem| {
+        Box::new(CiSystem {
+            tried: tried.to_vec(),
+            problem: Some(problem),
+            ..system_of(candidate, None)
+        })
     })
 }
 
