@@ -1,6 +1,6 @@
 [package]
 name = "gitforge-mcp"
-version = "0.2.1"
+version = "0.2.2"
 edition = "2024"
 rust-version = "1.100"
 description = "An MCP server for CI, pull requests and repository settings on Gitea, Forgejo and GitHub"

@@ -100,7 +100,7 @@ Each release also includes the attestation bundle as `attestation.json`.
 
 ### From source
 
-The crates.io package provides 0.2.1 with guided setup. The current GitHub archives and Homebrew tap provide 0.2.0 until their next release. Requires Rust 1.89 or later:
+The crates.io package provides 0.2.1 with guided setup and requires Rust 1.89 or later:
 
 ```sh
 cargo install gitforge-mcp --locked --version 0.2.1
