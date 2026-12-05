@@ -52,7 +52,7 @@ gitforge-mcp init
 
 It checks the forge connection and credentials, lets you choose Claude Code, Codex or both, and shows proposed user-level settings before asking to save them. Preview with `gitforge-mcp init --dry-run`.
 
-The GitHub binaries and Homebrew tap currently provide 0.2.0, which uses the manual instructions below. The crates.io source package provides 0.2.1 with guided setup.
+Use the manual instructions below if you installed version 0.2.0.
 
 ### Claude Code
 
