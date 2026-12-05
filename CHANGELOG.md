@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.2.2] - 2026-12-05
+
 - Replace Chrono with Jiff and build with Rust 1.100.
 
 - Update `url` to resolve RUSTSEC-2026-0592.
