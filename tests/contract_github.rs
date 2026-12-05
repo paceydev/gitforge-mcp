@@ -155,7 +155,7 @@ async fn reads_match_github() {
 
 /// Pushes a new branch with one new file through the API; returns its name.
 async fn push_branch(target: &Target, base: &str) -> String {
-    let stamp = chrono::Utc::now().timestamp();
+    let stamp = jiff::Timestamp::now().as_second();
     let branch = format!("gitforge-contract-{stamp}");
     let head = rest(
         target,

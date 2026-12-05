@@ -10,7 +10,7 @@
 mod jobs;
 mod pools;
 
-use chrono::Utc;
+use jiff::Timestamp;
 use serde::Serialize;
 use serde_json::Value;
 
@@ -225,7 +225,7 @@ pub fn report(
         &active.jobs,
         runners_complete(&scopes),
         &hosted,
-        Utc::now(),
+        Timestamp::now(),
     );
     RunnerReport {
         summary: summarize(&runners, &scopes, waiting.as_deref(), &pools),

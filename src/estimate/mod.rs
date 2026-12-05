@@ -26,7 +26,7 @@ mod outlook;
 mod queue;
 mod shape;
 
-use chrono::{DateTime, Local, Utc};
+use jiff::{SignedDuration, Timestamp, ZonedDateTime};
 use serde::Serialize;
 
 use crate::ci::{self, Run};
@@ -140,7 +140,7 @@ impl Eta {
         history: Option<&History>,
         queue: Vec<QueueWait>,
         contention: Option<Contention>,
-        now: DateTime<Utc>,
+        now: Timestamp,
     ) -> Option<Eta> {
         if (run.state.is_final() && run.jobs.iter().all(|j| j.state.is_final()))
             || (history.is_none() && queue.is_empty())
@@ -148,11 +148,15 @@ impl Eta {
             return None;
         }
         let started = started(run, now);
-        let elapsed = (now - started).num_seconds();
+        let elapsed = (now - started).as_secs();
         let forecast = |spread: Spread| Forecast {
             spread,
-            likely_at: clock(started, spread.median_seconds).to_rfc3339(),
-            latest_at: clock(started, spread.p90_seconds).to_rfc3339(),
+            likely_at: clock(started, spread.median_seconds)
+                .strftime("%Y-%m-%dT%H:%M:%S%.f%:z")
+                .to_string(),
+            latest_at: clock(started, spread.p90_seconds)
+                .strftime("%Y-%m-%dT%H:%M:%S%.f%:z")
+                .to_string(),
         };
         let failing = run.jobs.iter().any(|j| j.state.is_failed());
         let pass = history.and_then(|h| h.pass);
@@ -182,38 +186,37 @@ impl Eta {
 }
 
 /// When `run` started, or `now` if it hasn't.
-fn started(run: &Run, now: DateTime<Utc>) -> DateTime<Utc> {
+fn started(run: &Run, now: Timestamp) -> Timestamp {
     run.started_at
         .as_deref()
         .and_then(ci::parse_time)
-        .map(|t| t.with_timezone(&Utc))
         .filter(|t| *t <= now)
         .unwrap_or(now)
 }
 
 /// Whether `run` is still running and has gone on longer than nine in ten
 /// of its passes did: worth asking what else its runners are doing.
-pub fn overdue(run: &Run, history: Option<&History>, now: DateTime<Utc>) -> bool {
+pub fn overdue(run: &Run, history: Option<&History>, now: Timestamp) -> bool {
     let Some(pass) = history.and_then(|h| h.pass) else {
         return false;
     };
     run.jobs.iter().any(|j| j.state == ci::State::Running)
-        && (now - started(run, now)).num_seconds() > pass.p90_seconds
+        && (now - started(run, now)).as_secs() > pass.p90_seconds
 }
 
-fn clock(started: DateTime<Utc>, seconds: i64) -> DateTime<Local> {
-    (started + chrono::Duration::seconds(seconds)).with_timezone(&Local)
+fn clock(started: Timestamp, seconds: i64) -> ZonedDateTime {
+    (started + SignedDuration::from_secs(seconds)).to_zoned_datetime(jiff::tz::TimeZone::system())
 }
 
-fn hhmm(started: DateTime<Utc>, seconds: i64) -> String {
-    clock(started, seconds).format("%H:%M").to_string()
+fn hhmm(started: Timestamp, seconds: i64) -> String {
+    clock(started, seconds).strftime("%H:%M").to_string()
 }
 
 /// "12m in; a pass usually takes 24m (31m if slow): around 10:42, or
 /// 10:51 if slow; a failure usually shows by 10:35 (10:43 if slow)".
 fn describe(
     elapsed: i64,
-    started: DateTime<Utc>,
+    started: Timestamp,
     pass: Option<Spread>,
     fail: Option<Spread>,
 ) -> String {
@@ -291,9 +294,7 @@ mod tests {
 
     #[test]
     fn describes_a_run_still_in_the_window_where_failures_show() {
-        let started = DateTime::parse_from_rfc3339("2026-11-09T10:00:00Z")
-            .unwrap()
-            .with_timezone(&Utc);
+        let started = "2026-11-09T10:00:00Z".parse().unwrap();
         let pass = Spread {
             samples: 20,
             median_seconds: 1440,
@@ -324,7 +325,7 @@ mod tests {
 
     #[test]
     fn warns_when_runs_vary_a_lot() {
-        let started = Utc::now();
+        let started = Timestamp::now();
         let wide = Spread {
             samples: 10,
             median_seconds: 300,
