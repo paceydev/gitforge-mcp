@@ -134,6 +134,14 @@ impl Forge for Github {
         &self.server
     }
 
+    async fn actions_config(
+        &self,
+        repo: &RepoRef,
+        entry: crate::actions_config::EntryRequest<'_>,
+    ) -> Result<serde_json::Value, ApiError> {
+        crate::actions_config::request(&self.http, &self.repo_api(repo, ""), true, entry).await
+    }
+
     async fn whoami(&self) -> Result<User, ApiError> {
         let body: UserBody = self.http.get_json(&format!("{}/user", self.api)).await?;
         Ok(User {

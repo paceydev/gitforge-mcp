@@ -20,6 +20,7 @@ what the agent did, or for calling them yourself with
 | [`ci_estimate`](ci-estimate.md) | How long will CI take? | CI runs can be read | no |
 | [`pull_request`](pull-request.md) | List, read, open and merge pull requests | pull requests can be read | `create`, `merge`, `merge_when_ready`, `cancel_auto_merge` |
 | [`ci_control`](ci-control.md) | Cancel, rerun or dispatch CI | the forge can do one of them, with write access | always |
+| [`actions_config`](actions-config.md) | Manage Actions secrets and variables from local sources | repository admin | `set`, `delete` |
 | [`repo_settings`](repo-settings.md) | Show and change merge options, branch protection and webhooks | you are an admin of the repository | `apply`, `revert`, `test_webhook` |
 
 A tool that can't work on this forge, at its version, with your access,

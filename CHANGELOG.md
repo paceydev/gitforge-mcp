@@ -6,6 +6,10 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Manage repository Actions secrets and variables with preauthorized local sources on Gitea, Forgejo and GitHub. Use `gitforge-mcp secret set` for redirected stdin. Replacements and deletions require explicit consent.
+
 ## [0.2.2] - 2026-12-05
 
 - Replace Chrono with Jiff and build with Rust 1.100.

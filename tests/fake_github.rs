@@ -177,6 +177,7 @@ async fn detects_github_enterprise_and_offers_every_tool() {
     assert_eq!(
         tools,
         [
+            "actions_config",
             "ci_control",
             "ci_estimate",
             "ci_logs",
@@ -1027,4 +1028,98 @@ async fn settings_keep_what_they_dont_change_on_github() {
         "{deliveries}"
     );
     client.cancel().await.unwrap();
+}
+
+#[tokio::test]
+async fn actions_secrets_use_only_granted_sources_and_cli_stdin() {
+    use base64::Engine;
+    use tokio::io::AsyncWriteExt;
+    let dir = tempfile::tempdir().unwrap();
+    let (forge, _) = fake_github(dir.path(), true).await;
+    let (public, private) = dryoc::classic::crypto_box::crypto_box_keypair();
+    let base64 = base64::engine::general_purpose::STANDARD;
+    get(
+        &forge,
+        &format!("{REPO}/actions/secrets"),
+        json!({"total_count":0,"secrets":[]}),
+    )
+    .await;
+    get(
+        &forge,
+        &format!("{REPO}/actions/secrets/public-key"),
+        json!({"key_id":"key","key":base64.encode(public)}),
+    )
+    .await;
+    Mock::given(method("PUT"))
+        .and(path(format!("{REPO}/actions/secrets/CERT")))
+        .respond_with(ResponseTemplate::new(201))
+        .expect(2)
+        .mount(&forge)
+        .await;
+    let var = common::forge::token_env(&forge);
+    let grants = json!([{"repo":format!("{}/acme/widgets",forge.uri()),"kind":"secrets","name":"CERT","env":"CERT_SOURCE"}]).to_string();
+    let client = common::start(
+        dir.path(),
+        &[
+            (&var, TOKEN),
+            ("GITFORGE_MCP_ACTIONS_SOURCES", &grants),
+            ("CERT_SOURCE", "private-payload"),
+        ],
+    )
+    .await;
+    for denied in [
+        json!({"action":"set","name":"CERT","env":"CERT_SOURCE","kind":"variables"}),
+        json!({"action":"set","name":"OTHER","env":"CERT_SOURCE"}),
+        json!({"action":"set","name":"CERT","env":var}),
+        json!({"action":"set","name":"CERT","file":"/not/authorized"}),
+    ] {
+        let err = common::try_call(&client, "actions_config", args(denied))
+            .await
+            .unwrap_err();
+        assert!(err.contains("not authorized"), "{err}");
+    }
+    let result = common::call(
+        &client,
+        "actions_config",
+        args(json!({"action":"set","name":"CERT","env":"CERT_SOURCE"})),
+    )
+    .await;
+    assert!(!result.to_string().contains("private-payload"));
+    client.cancel().await.unwrap();
+
+    let mut child = common::command(dir.path(), &[(&var, TOKEN)])
+        .args(["secret", "set", "CERT", "--base64"])
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(&[255, 0, 1])
+        .await
+        .unwrap();
+    let out = child.wait_with_output().await.unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    for stream in [out.stdout, out.stderr] {
+        assert!(!String::from_utf8_lossy(&stream).contains("/wAB"));
+    }
+    let requests = forge.received_requests().await.unwrap();
+    let writes = requests.iter().filter(|r| r.method == "PUT");
+    for (req, expected) in writes.zip(["private-payload", "/wAB"]) {
+        let body: Value = serde_json::from_slice(&req.body).unwrap();
+        let sealed = base64
+            .decode(body["encrypted_value"].as_str().unwrap())
+            .unwrap();
+        let mut message = vec![0; expected.len()];
+        dryoc::classic::crypto_box::crypto_box_seal_open(&mut message, &sealed, &public, &private)
+            .unwrap();
+        assert_eq!(message, expected.as_bytes());
+    }
 }

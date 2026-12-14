@@ -171,6 +171,7 @@ fn swagger_paths(spec: &Value) -> BTreeSet<String> {
 /// supported when any of its paths is in the spec.
 fn feature_paths(kind: &str, feature: &str) -> &'static [&'static str] {
     match (kind, feature) {
+        (_, "actions_config_read" | "actions_config_write") => &["/repos/{}/{}/actions/secrets"],
         (_, "ci_runs") => &["/repos/{}/{}/actions/runs"],
         (_, "ci_jobs") => &["/repos/{}/{}/actions/runs/{}/jobs"],
         (_, "ci_logs") => &["/repos/{}/{}/actions/jobs/{}/logs"],
@@ -191,6 +192,8 @@ fn feature_paths(kind: &str, feature: &str) -> &'static [&'static str] {
 }
 
 const SPEC_CHECKED: &[&str] = &[
+    "actions_config_read",
+    "actions_config_write",
     "ci_runs",
     "ci_jobs",
     "ci_logs",

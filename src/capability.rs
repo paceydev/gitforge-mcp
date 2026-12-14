@@ -52,6 +52,8 @@ pub enum Feature {
     RepoSettings,
     /// List a webhook's recent deliveries.
     WebhookDeliveries,
+    ActionsConfigRead,
+    ActionsConfigWrite,
 }
 
 impl Feature {
@@ -66,10 +68,11 @@ impl Feature {
                 | Feature::CiRerunFailed
                 | Feature::CiDispatch
                 | Feature::RepoSettings
+                | Feature::ActionsConfigWrite
         )
     }
 
-    pub const ALL: [Feature; 18] = [
+    pub const ALL: [Feature; 20] = [
         Feature::CiRuns,
         Feature::CiJobs,
         Feature::CiLogs,
@@ -88,6 +91,8 @@ impl Feature {
         Feature::RepoSettingsRead,
         Feature::RepoSettings,
         Feature::WebhookDeliveries,
+        Feature::ActionsConfigRead,
+        Feature::ActionsConfigWrite,
     ];
 }
 
@@ -115,6 +120,7 @@ fn support(feature: Feature, kind: ForgeKind) -> Support {
     use Feature::*;
     use ForgeKind::*;
     match (feature, kind) {
+        (ActionsConfigRead | ActionsConfigWrite, _) => Support::Always,
         (_, Github) => match feature {
             // Logs are served by a redirect to storage that GitHub doesn't
             // promise will honour a range; a tail is cut after it arrives.
@@ -164,7 +170,8 @@ fn access(feature: Feature) -> Access {
         | PullRequestAutoMerge => Access::Push,
         // Gitea and Forgejo check repo admin for runner listing on top of
         // the token's scope.
-        CiRunners | RepoSettingsRead | RepoSettings | WebhookDeliveries => Access::Admin,
+        CiRunners | RepoSettingsRead | RepoSettings | WebhookDeliveries | ActionsConfigRead
+        | ActionsConfigWrite => Access::Admin,
     }
 }
 
@@ -183,12 +190,15 @@ fn needs_actions(feature: Feature) -> bool {
             | CiRunners
             | CiQueue
             | CiJobTimings
+            | ActionsConfigRead
+            | ActionsConfigWrite
     )
 }
 
 /// Features that change the repository, and so are off while it's archived.
 fn writes(feature: Feature) -> bool {
-    access(feature) == Access::Push || feature == Feature::RepoSettings
+    access(feature) == Access::Push
+        || matches!(feature, Feature::RepoSettings | Feature::ActionsConfigWrite)
 }
 
 /// Whether one feature is available here, and if not, why not.
@@ -735,6 +745,8 @@ mod tests {
         let caps =
             Capabilities::evaluate(&server(ForgeKind::Gitea, Some(Version::new(28, 0, 0))), &r);
         assert!(!caps.is_available(Feature::CiRuns));
+        assert!(!caps.is_available(Feature::ActionsConfigRead));
+        assert!(!caps.is_available(Feature::ActionsConfigWrite));
         assert!(caps.is_available(Feature::PullRequestWrite));
 
         let mut r = repo(true, true);
