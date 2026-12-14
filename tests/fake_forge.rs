@@ -259,7 +259,17 @@ async fn gitea_with_run(
         .await;
     Mock::given(method("GET"))
         .and(path("/api/v1/repos/acme/widgets/actions/runs/41/jobs"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(json!({ "jobs": jobs })))
+        .respond_with(move |req: &wiremock::Request| {
+            let page = req
+                .url
+                .query_pairs()
+                .find(|(k, _)| k == "page")
+                .and_then(|(_, v)| v.parse::<usize>().ok())
+                .unwrap_or(1);
+            let jobs = jobs.as_array().unwrap();
+            let batch: Vec<_> = jobs.iter().skip((page - 1) * 50).take(50).collect();
+            ResponseTemplate::new(200).set_body_json(json!({ "jobs": batch }))
+        })
         .mount(&forge)
         .await;
     Mock::given(method("GET"))
@@ -462,6 +472,38 @@ async fn ci_wait_is_a_task_for_clients_that_support_tasks() {
         result["structuredContent"]["verdict"], "success",
         "{result:?}"
     );
+    client.cancel().await.unwrap();
+}
+
+#[tokio::test]
+async fn failure_on_second_job_page_changes_verdict() {
+    let dir = tempfile::tempdir().unwrap();
+    let sha = one_commit(dir.path());
+    let jobs: Vec<_> = (1..=51)
+        .map(|id| {
+            let mut job = finished_job(if id == 51 { "failure" } else { "success" });
+            job["id"] = json!(id);
+            job["name"] = json!(format!("job-{id}"));
+            job
+        })
+        .collect();
+    let forge = gitea_with_run(dir.path(), &sha, "completed", Some("success"), json!(jobs)).await;
+    let var = token_env(&forge);
+    let client = common::start(dir.path(), &[(var.as_str(), TOKEN)]).await;
+    let status = common::call(&client, "ci_status", Default::default()).await;
+    assert_eq!(status["verdict"], "failure", "{status}");
+    assert_eq!(status["summary"], "1 run, 51 jobs: 1 failure, 50 success");
+    assert_eq!(status["runs"][0]["jobs"][0]["name"], "job-51");
+    let waited = common::call(&client, "ci_wait", Default::default()).await;
+    assert_eq!(waited["verdict"], "failure", "{waited}");
+    Mock::given(method("GET"))
+        .and(path("/api/v1/repos/acme/widgets/actions/jobs/51/logs"))
+        .respond_with(ResponseTemplate::new(200).set_body_string("late failure"))
+        .expect(1)
+        .mount(&forge)
+        .await;
+    let logs = common::call(&client, "ci_logs", Default::default()).await;
+    assert!(logs["jobs"].to_string().contains("late failure"), "{logs}");
     client.cancel().await.unwrap();
 }
 

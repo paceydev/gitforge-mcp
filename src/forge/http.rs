@@ -201,6 +201,50 @@ impl Http {
         }
     }
 
+    /// Verdict inputs must be complete. A forge may clamp the requested
+    /// page size, so prefer its total over the short-page heuristic.
+    pub async fn complete_pages<B: DeserializeOwned, T>(
+        &self,
+        page_size: usize,
+        url: impl Fn(u32) -> String,
+        items: impl Fn(B) -> (Vec<T>, Option<u64>),
+        id: impl Fn(&T) -> u64,
+    ) -> Result<Vec<T>, ApiError> {
+        let mut all = Vec::new();
+        let mut seen = std::collections::HashSet::new();
+        let mut total = None;
+        for page in 1..=100 {
+            let resp = self.get(&url(page)).await?;
+            let header = resp
+                .headers()
+                .get("x-total-count")
+                .and_then(|v| v.to_str().ok()?.parse::<u64>().ok());
+            let body = resp.json::<B>().await.map_err(|e| ApiError::Decode {
+                host: self.host.clone(),
+                detail: e.to_string(),
+            })?;
+            let (batch, count) = items(body);
+            total = total.into_iter().chain(count).chain(header).max();
+            let size = batch.len();
+            if batch.iter().any(|item| {
+                let key = id(item);
+                key != 0 && !seen.insert(key)
+            }) {
+                break;
+            }
+            all.extend(batch);
+            if total.map_or(size < page_size, |n| all.len() as u64 >= n) {
+                return Ok(all);
+            }
+            if size == 0 {
+                break;
+            }
+        }
+        Err(ApiError::Unavailable {
+            reason: "Incomplete results: pagination stalled or exceeded 100 pages.".into(),
+        })
+    }
+
     /// Up to `max_pages` pages from `url(page)`, stopping at the first page
     /// shorter than `page_size`. `items` takes a page's items out of its
     /// body.
@@ -733,6 +777,37 @@ fn describe_transport_error(e: &reqwest::Error) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn pagination_respects_server_totals_and_refuses_repeated_pages() {
+        use wiremock::{Mock, MockServer, ResponseTemplate, matchers::query_param};
+        for second in [1, 2] {
+            let server = MockServer::start().await;
+            for (page, id) in [(1, 1), (2, second)] {
+                Mock::given(query_param("page", page.to_string()))
+                    .respond_with(
+                        ResponseTemplate::new(200)
+                            .insert_header("X-Total-Count", "2")
+                            .set_body_json([id]),
+                    )
+                    .mount(&server)
+                    .await;
+            }
+            let result = Http::new("example.com", None, TokenScheme::Token)
+                .complete_pages(
+                    50,
+                    |page| format!("{}/?page={page}", server.uri()),
+                    |ids: Vec<u64>| (ids, None),
+                    |id| *id,
+                )
+                .await;
+            if second == 1 {
+                assert!(matches!(result, Err(ApiError::Unavailable { .. })));
+            } else {
+                assert_eq!(result.unwrap(), [1, 2]);
+            }
+        }
+    }
 
     #[test]
     fn github_validation_errors_are_spelled_out() {
