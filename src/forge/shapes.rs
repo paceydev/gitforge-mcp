@@ -28,7 +28,6 @@ pub(crate) fn named(name: Option<String>) -> Option<String> {
 
 #[derive(Deserialize)]
 pub(crate) struct ActionsRunList {
-    /// GitHub only.
     #[serde(default)]
     pub total_count: Option<u64>,
     pub workflow_runs: Option<Vec<ActionsRun>>,
@@ -125,6 +124,7 @@ fn workflow_file(path: &str) -> String {
 
 #[derive(Deserialize)]
 pub(crate) struct ActionsJobList {
+    pub total_count: Option<u64>,
     pub jobs: Option<Vec<ActionsJob>>,
 }
 

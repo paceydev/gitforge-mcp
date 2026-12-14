@@ -38,8 +38,6 @@ const NANOS_PER_SECOND: i64 = 1_000_000_000;
 const PAGE_SIZE: usize = 50;
 /// Pages to search for a run by number on Gitea, which can't filter by it.
 const RUN_SEARCH_PAGES: u32 = 20;
-/// Pages of commit statuses read for one commit.
-const STATUS_PAGES: u32 = 10;
 /// Pages of runner tasks read to time Forgejo 16's jobs.
 const TASK_PAGES: u32 = 2;
 
@@ -71,11 +69,41 @@ impl GiteaFamily {
         repo: &RepoRef,
         sha: &str,
     ) -> Result<Vec<Run>, ApiError> {
-        let url = self.repo_api(
-            repo,
-            &format!("/actions/runs?head_sha={sha}&limit={PAGE_SIZE}"),
-        );
-        let mut runs = self.list_runs(&url).await?;
+        let url = |page| {
+            self.repo_api(
+                repo,
+                &format!("/actions/runs?head_sha={sha}&limit={PAGE_SIZE}&page={page}"),
+            )
+        };
+        let mut runs: Vec<Run> = if self.is_forgejo() {
+            self.http
+                .complete_pages(
+                    PAGE_SIZE,
+                    url,
+                    |list: ForgejoRunList| {
+                        (list.workflow_runs.unwrap_or_default(), list.total_count)
+                    },
+                    |r| r.id,
+                )
+                .await?
+                .into_iter()
+                .map(ForgejoRun::into_run)
+                .collect()
+        } else {
+            self.http
+                .complete_pages(
+                    PAGE_SIZE,
+                    url,
+                    |list: ActionsRunList| {
+                        (list.workflow_runs.unwrap_or_default(), list.total_count)
+                    },
+                    |r| r.id,
+                )
+                .await?
+                .into_iter()
+                .map(|r| r.into_run(RunNumber::RunNumber))
+                .collect()
+        };
         // A forge that ignores the filter would return every run.
         runs.retain(|r| r.sha.eq_ignore_ascii_case(sha));
         self.fill_jobs(repo, &mut runs, Some(sha)).await?;
@@ -236,22 +264,34 @@ impl GiteaFamily {
     }
 
     async fn jobs_of_run(&self, repo: &RepoRef, run_id: u64) -> Result<Vec<Job>, ApiError> {
-        let url = self.repo_api(repo, &format!("/actions/runs/{run_id}/jobs?limit=100"));
+        let url = |page| {
+            self.repo_api(
+                repo,
+                &format!("/actions/runs/{run_id}/jobs?limit={PAGE_SIZE}&page={page}"),
+            )
+        };
         if self.is_forgejo() {
-            let jobs: Option<Vec<ForgejoJob>> = self.http.get_json(&url).await?;
-            Ok(jobs
-                .unwrap_or_default()
-                .into_iter()
-                .map(ForgejoJob::into_job)
-                .collect())
+            let jobs = self
+                .http
+                .complete_pages(
+                    PAGE_SIZE,
+                    url,
+                    |jobs: Option<Vec<ForgejoJob>>| (jobs.unwrap_or_default(), None),
+                    |j| j.id,
+                )
+                .await?;
+            Ok(jobs.into_iter().map(ForgejoJob::into_job).collect())
         } else {
-            let list: ActionsJobList = self.http.get_json(&url).await?;
-            Ok(list
-                .jobs
-                .unwrap_or_default()
-                .into_iter()
-                .map(|j| j.into_job())
-                .collect())
+            let jobs = self
+                .http
+                .complete_pages(
+                    PAGE_SIZE,
+                    url,
+                    |list: ActionsJobList| (list.jobs.unwrap_or_default(), list.total_count),
+                    |j| j.id,
+                )
+                .await?;
+            Ok(jobs.into_iter().map(|j| j.into_job()).collect())
         }
     }
 
@@ -259,8 +299,7 @@ impl GiteaFamily {
     /// with several runs can have many; read them all.
     async fn statuses(&self, repo: &RepoRef, sha: &str) -> Result<Vec<CommitStatus>, ApiError> {
         self.http
-            .paged(
-                STATUS_PAGES,
+            .complete_pages(
                 PAGE_SIZE,
                 |page| {
                     self.repo_api(
@@ -268,7 +307,8 @@ impl GiteaFamily {
                         &format!("/commits/{sha}/statuses?limit={PAGE_SIZE}&page={page}"),
                     )
                 },
-                |batch: Option<Vec<CommitStatus>>| batch.unwrap_or_default(),
+                |batch: Option<Vec<CommitStatus>>| (batch.unwrap_or_default(), None),
+                |status| status.id,
             )
             .await
     }
@@ -395,33 +435,28 @@ impl GiteaFamily {
         repo: &RepoRef,
         number: u64,
     ) -> Result<Vec<Review>, ApiError> {
-        const PAGES: u32 = 5;
-        let mut bodies: Vec<ReviewBody> = Vec::new();
-        for page in 1..=PAGES {
-            let url = self.repo_api(
-                repo,
-                &format!("/pulls/{number}/reviews?limit={PAGE_SIZE}&page={page}"),
-            );
-            let list: Option<Vec<ReviewBody>> = self.http.get_json(&url).await?;
-            let list = list.unwrap_or_default();
-            // A server whose page size is below ours still ends with an
-            // empty page.
-            let done = list.is_empty();
-            bodies.extend(list);
-            if done {
-                break;
-            }
-        }
+        let bodies = self
+            .http
+            .complete_pages(
+                PAGE_SIZE,
+                |page| {
+                    self.repo_api(
+                        repo,
+                        &format!("/pulls/{number}/reviews?limit={PAGE_SIZE}&page={page}"),
+                    )
+                },
+                |list: Option<Vec<ReviewBody>>| (list.unwrap_or_default(), None),
+                |review| review.id,
+            )
+            .await?;
         let mut reviews = Vec::with_capacity(bodies.len());
         for body in bodies {
             let comments = if body.comments_count > 0 && !body.state.eq_ignore_ascii_case("PENDING")
             {
-                let url = self.repo_api(
-                    repo,
-                    &format!("/pulls/{number}/reviews/{}/comments", body.id),
-                );
-                let list: Option<Vec<ReviewCommentBody>> = self.http.get_json(&url).await?;
-                list.unwrap_or_default()
+                self.http.complete_pages(PAGE_SIZE,
+                    |page| self.repo_api(repo, &format!("/pulls/{number}/reviews/{}/comments?limit={PAGE_SIZE}&page={page}", body.id)),
+                    |list: Option<Vec<ReviewCommentBody>>| (list.unwrap_or_default(), None),
+                    |comment| comment.id).await?
                     .into_iter()
                     .map(ReviewCommentBody::into_comment)
                     .collect()
@@ -534,6 +569,7 @@ impl ReviewCommentBody {
 
 #[derive(Deserialize)]
 struct ForgejoRunList {
+    total_count: Option<u64>,
     workflow_runs: Option<Vec<ForgejoRun>>,
 }
 
