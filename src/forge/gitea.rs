@@ -151,6 +151,28 @@ impl Forge for GiteaFamily {
         &self.server
     }
 
+    async fn actions_config(
+        &self,
+        repo: &RepoRef,
+        kind: &str,
+        name: Option<&str>,
+        value: Option<&crate::secret::Secret>,
+        delete: bool,
+        replace: bool,
+    ) -> Result<serde_json::Value, ApiError> {
+        crate::actions_config::request(
+            &self.http,
+            &self.api(&format!("/repos/{}/{}", repo.owner, repo.name)),
+            false,
+            kind,
+            name,
+            value,
+            delete,
+            replace,
+        )
+        .await
+    }
+
     async fn whoami(&self) -> Result<User, ApiError> {
         let body: UserBody = self.http.get_json(&self.api("/user")).await?;
         Ok(User {

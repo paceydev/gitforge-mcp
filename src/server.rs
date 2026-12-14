@@ -36,6 +36,10 @@ use crate::tools::{
 const GATES: &[(&str, Gate)] = &[
     ("forge_context", Gate::Always),
     (
+        "actions_config",
+        Gate::Any(&[Feature::ActionsConfigRead, Feature::ActionsConfigWrite]),
+    ),
+    (
         "ci_status",
         Gate::Any(&[Feature::CiRuns, Feature::CiStatuses]),
     ),
@@ -80,6 +84,15 @@ type ActionTable = (
 );
 
 const ACTIONS: &[ActionTable] = &[
+    (
+        "actions_config",
+        Some("list"),
+        &[
+            ("list", Feature::ActionsConfigRead),
+            ("set", Feature::ActionsConfigWrite),
+            ("delete", Feature::ActionsConfigWrite),
+        ],
+    ),
     (
         "pull_request",
         Some("list"),
@@ -569,6 +582,21 @@ when the user asked for it.",
     }
 
     #[tool(
+        name = "actions_config",
+        description = "List, set or delete repository Actions secrets and variables. Set requires a preauthorized file or environment source for this repo, name, kind and encoding. Variables are public. Set needs replace=true to overwrite. Delete requires confirm_delete=true and is irreversible; use only when the user explicitly requested deletion. No secret values are returned. Writes cannot restore previous secret values.",
+        annotations(read_only_hint = false, open_world_hint = true)
+    )]
+    async fn actions_config(
+        &self,
+        Parameters(params): Parameters<crate::actions_config::Params>,
+    ) -> Result<CallToolResult, McpError> {
+        reply(match self.session().await {
+            Ok(session) => crate::actions_config::run(&session, &params, None).await,
+            Err(e) => Err(e),
+        })
+    }
+
+    #[tool(
         name = "pull_request",
         description = "Pull requests. action=list (default) lists them, most recently updated first, filtered by state \
 (open, closed, all). action=get with number returns one in full, including whether it can merge cleanly and the CI \
@@ -705,6 +733,7 @@ impl GitforgeServer {
             "ci_estimate" => tools::ci_estimate(&session, &parse(args)?).await,
             "pull_request" => tools::pull_request(&session, &parse(args)?).await,
             "ci_control" => tools::ci_control(&session, &parse(args)?).await,
+            "actions_config" => crate::actions_config::run(&session, &parse(args)?, None).await,
             "repo_settings" => repo_settings::repo_settings(&session, &parse(args)?).await,
             "ci_wait" => {
                 tools::ci_wait(&session, &parse(args)?, progress, &CancellationToken::new()).await

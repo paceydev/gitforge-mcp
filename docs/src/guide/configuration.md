@@ -88,3 +88,10 @@ offers nothing that changes the forge, whatever the token allows:
 `ci_control` disappears, and `pull_request` and `repo_settings` offer only
 their read actions.
 See [Safety and permissions](safety.md).
+
+## Actions source grants
+
+`GITFORGE_MCP_ACTIONS_SOURCES` is an optional JSON array in the server
+environment. It authorizes individual file or environment sources for
+specific repositories and Actions entries. Without it MCP cannot set
+any secrets or variables. See [source grants](../tools/actions-config.md#authorize-a-source).

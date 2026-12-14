@@ -66,6 +66,7 @@ How a request travels through the server, which module owns each step, and the r
 | `auth.rs`, `secret.rs` | Finding credentials, and a type that never prints them. |
 | `config.rs`, `config_report/` | The config file, and the report `gitforge-mcp config` prints. |
 | `repo_settings.rs`, `settings/` | Settings requests, shared fields, plans and the operations that undo changes. Each forge driver translates them to its API. |
+| `actions_config.rs` | Actions secrets and variables, including local value sources, safeguards and shared API behavior. |
 | `cache.rs`, `history.rs` | The last good probe, and run history for estimates, on disk. |
 | `forge/` | The `Forge` trait and its drivers: `gitea.rs` (Gitea and Forgejo), `github.rs`, the shared HTTP client and response shapes. |
 | `external/` | CI outside the forge through its own API: `woodpecker.rs`, `jenkins.rs`. |

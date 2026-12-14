@@ -15,6 +15,8 @@ call is the easy one, and so that a refusal always says why.
 | Any change at all, when you don't want one | `--read-only`: `ci_control` disappears, `pull_request` offers only `list`, `get` and `reviews`, and `repo_settings` only `get` and `plan`, whatever the token allows. |
 | A settings change other than the one reviewed | `repo_settings` `apply` takes the fingerprint `plan` returned and refuses if the section changed since; `revert` requires a post-apply fingerprint and refuses if the section changed after the apply. |
 | A webhook secret in the conversation | Secrets are write-only: no forge returns one, and every `repo_settings` reply, errors from the forge included, has any secret from the request scrubbed. |
+| An Actions secret in a tool reply | Secret values come from a local file or environment variable, never MCP arguments. Listings and write replies allowlist metadata; GitHub values are sealed with the repository public key. |
+| Accidental deletion of an Actions secret or variable | `actions_config` refuses deletion unless `confirm_delete=true`; deletion is irreversible and has no undo. |
 | Merging commits nobody reviewed | `merge` and `merge_when_ready` take `expected_head_sha` and refuse if the branch has moved. The forge checks it too. |
 | Merging before CI passed | `merge` refuses unless CI on the head commit is `success`. `nothing_ran` (every job skipped) doesn't count. Turning this off takes `require_ci: false`. |
 | Scheduling a merge that wouldn't wait | `merge_when_ready` checks the base branch’s required status checks when scheduling and refuses to schedule if there are none. |

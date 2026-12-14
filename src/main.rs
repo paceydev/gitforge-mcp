@@ -119,10 +119,26 @@ enum Command {
         #[arg(long)]
         json: bool,
     },
+    /// Set a repository Actions secret from stdin, without putting its value in arguments.
+    Secret {
+        #[command(subcommand)]
+        command: SecretCommand,
+    },
     /// Manage the token stored in the OS keyring.
     Auth {
         #[command(subcommand)]
         command: AuthCommand,
+    },
+}
+
+#[derive(Subcommand)]
+enum SecretCommand {
+    Set {
+        name: String,
+        #[arg(long)]
+        base64: bool,
+        #[arg(long)]
+        replace: bool,
     },
 }
 
@@ -193,6 +209,14 @@ async fn main() -> ExitCode {
             pages,
         } => backtest(&cli.target, workflow, event, branch, pages).await,
         Command::Config { json } => show_config(&cli.target, &matches, json).await,
+        Command::Secret {
+            command:
+                SecretCommand::Set {
+                    name,
+                    base64,
+                    replace,
+                },
+        } => secret_set(&cli.target, name, base64, replace).await,
         Command::Auth { command } => auth_command(command, &cli.target).await,
     };
     match result {
@@ -417,4 +441,38 @@ fn read_token(host: &str) -> anyhow::Result<Secret> {
     let token = Secret::new(token.trim());
     anyhow::ensure!(!token.is_empty(), "no token given");
     Ok(token)
+}
+
+async fn secret_set(
+    target: &Target,
+    name: String,
+    base64: bool,
+    replace: bool,
+) -> anyhow::Result<ExitCode> {
+    let server = GitforgeServer::new(options(target), Cache::default_location());
+    let session = server
+        .session_for_cli()
+        .await
+        .map_err(|e| anyhow::anyhow!(e))?;
+    use gitforge_mcp::actions_config::{MAX_BYTES, encode_source};
+    let stdin = std::io::stdin();
+    anyhow::ensure!(
+        !stdin.is_terminal(),
+        "Redirect secret input from a file or pipe"
+    );
+    let mut bytes = Vec::new();
+    stdin.take(MAX_BYTES as u64 + 1).read_to_end(&mut bytes)?;
+    let value = encode_source(bytes, base64).map_err(|e| anyhow::anyhow!(e.0))?;
+    let p = gitforge_mcp::actions_config::Params {
+        action: "set".into(),
+        kind: "secrets".into(),
+        name: Some(name),
+        replace,
+        ..Default::default()
+    };
+    let result = gitforge_mcp::actions_config::run(&session, &p, Some(value))
+        .await
+        .map_err(|e| anyhow::anyhow!(e.0))?;
+    println!("{}", serde_json::to_string_pretty(&result)?);
+    Ok(ExitCode::SUCCESS)
 }
