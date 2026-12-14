@@ -22,6 +22,7 @@
 - [ci_estimate](tools/ci-estimate.md)
 - [ci_control](tools/ci-control.md)
 - [pull_request](tools/pull-request.md)
+- [actions_config](tools/actions-config.md)
 - [repo_settings](tools/repo-settings.md)
 - [Estimates](tools/estimates.md)
 

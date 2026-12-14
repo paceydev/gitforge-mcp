@@ -6,6 +6,17 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.2.3] - 2026-12-15
+
+### Added
+
+- Manage repository Actions secrets and variables with preauthorized local sources on Gitea, Forgejo and GitHub. Use `gitforge-mcp secret set` for redirected stdin. Replacements and deletions require explicit consent.
+
+### Fixed
+
+- Read all job pages when reporting CI status, waiting for CI and selecting logs. A failure beyond the first page now counts toward the verdict.
+- Update `serde_json` to 1.0.157 to address RUSTSEC-2026-0649, RUSTSEC-2026-0650 and RUSTSEC-2026-0659.
+
 ## [0.2.2] - 2026-12-05
 
 - Replace Chrono with Jiff and build with Rust 1.100.

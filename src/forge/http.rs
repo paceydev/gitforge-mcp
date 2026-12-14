@@ -512,6 +512,30 @@ impl Http {
         }
     }
 
+    /// Never forward a sensitive body through a redirect or expose a
+    /// server's echoed payload in an error. Do not retry even on timeout.
+    pub(crate) async fn actions_request(
+        &self,
+        method: Method,
+        url: &str,
+        body: Option<&serde_json::Value>,
+    ) -> Result<reqwest::Response, ApiError> {
+        let failed = || ApiError::Unavailable {
+            reason: "Actions request failed".into(),
+        };
+        let req = self.request_on(self.no_redirect(), method, url);
+        let req = if let Some(body) = body {
+            req.json(body)
+        } else {
+            req
+        };
+        let response = req.send().await.map_err(|_| failed())?;
+        if !response.status().is_success() {
+            return Err(failed());
+        }
+        Ok(response)
+    }
+
     /// DELETEs `url`. Like a POST, never retried once sent.
     pub async fn delete(&self, url: &str) -> Result<(), ApiError> {
         self.send_once(Method::DELETE, url, None).await?;

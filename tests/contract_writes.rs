@@ -563,3 +563,110 @@ async fn writes_match_every_forge() {
         failures.join("\n  ")
     );
 }
+
+#[tokio::test]
+async fn actions_configuration_matches_every_forge() {
+    let Some(targets) = targets() else { return };
+    for target in &targets {
+        let source = tempfile::NamedTempFile::new().unwrap();
+        let name = "CONTRACT_ACTIONS_CONFIG";
+        let repo = format!("{}/gfadmin/widgets", target.base_url);
+        let grants = json!([
+            {"repo": repo, "name": name, "kind":"secrets","file":source.path()},
+            {"repo": repo, "name": name, "kind":"variables","file":source.path()}
+        ])
+        .to_string();
+        let (client, _dir) = client_for(
+            target,
+            &target.admin_token,
+            &[("GITFORGE_MCP_ACTIONS_SOURCES", &grants)],
+        )
+        .await;
+        for kind in ["secrets", "variables"] {
+            std::fs::write(source.path(), "contract-source-value").unwrap();
+            let set = json!({"action":"set","kind":kind,"name":name,"file":source.path()});
+            let created = common::try_call(&client, "actions_config", args(set.clone()))
+                .await
+                .unwrap();
+            assert_eq!(created["operation"], "created", "{}", target.name);
+            assert!(!created.to_string().contains("contract-source-value"));
+            assert!(
+                common::try_call(&client, "actions_config", args(set.clone()))
+                    .await
+                    .is_err()
+            );
+            std::fs::write(source.path(), "contract-replacement").unwrap();
+            let mut replace = set;
+            replace["replace"] = json!(true);
+            common::try_call(&client, "actions_config", args(replace))
+                .await
+                .unwrap();
+            let listed = common::try_call(&client, "actions_config", args(json!({"kind":kind})))
+                .await
+                .unwrap();
+            assert!(
+                listed["items"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .any(|v| v["name"] == name)
+            );
+            if kind == "secrets" {
+                assert!(!listed.to_string().contains("contract-source-value"));
+                assert!(!listed.to_string().contains("contract-replacement"));
+            } else {
+                assert!(listed["items"].as_array().unwrap().iter().any(|item|
+                    item["name"] == name && item["value"] == "contract-replacement"
+                ));
+            }
+            for confirmation in [json!({}), json!({"confirm_delete": false})] {
+                let mut deletion = json!({"action":"delete","kind":kind,"name":name});
+                deletion
+                    .as_object_mut()
+                    .unwrap()
+                    .extend(confirmation.as_object().unwrap().clone());
+                let refused = common::try_call(&client, "actions_config", args(deletion))
+                    .await
+                    .unwrap_err();
+                assert!(refused.contains("confirm_delete=true"));
+                let listed =
+                    common::try_call(&client, "actions_config", args(json!({"kind":kind})))
+                        .await
+                        .unwrap();
+                assert!(
+                    listed["items"]
+                        .as_array()
+                        .unwrap()
+                        .iter()
+                        .any(|v| v["name"] == name)
+                );
+            }
+            common::try_call(
+                &client,
+                "actions_config",
+                args(json!({"action":"delete","kind":kind,"name":name,"confirm_delete":true})),
+            )
+            .await
+            .unwrap();
+        }
+        for env in [vec![("GITFORGE_MCP_READ_ONLY", "true")], vec![]] {
+            let token = if env.is_empty() {
+                &target.reader_token
+            } else {
+                &target.admin_token
+            };
+            let mut env = env;
+            env.push(("GITFORGE_MCP_ACTIONS_SOURCES", &grants));
+            let (restricted, _dir) = client_for(target, token, &env).await;
+            assert!(
+                common::try_call(
+                    &restricted,
+                    "actions_config",
+                    args(json!({"action":"set","name":name,"file":source.path()}))
+                )
+                .await
+                .is_err()
+            );
+        }
+    }
+}
