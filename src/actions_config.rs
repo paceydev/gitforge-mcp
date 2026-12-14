@@ -14,6 +14,9 @@ use serde_json::{Value, json};
 use std::io::Read;
 
 pub const MAX_BYTES: usize = 48 * 1024;
+// 36 KiB expands to 48 KiB when encoded as base64.
+const MAX_BINARY_BYTES: usize = 36 * 1024;
+const MAX_NAME: usize = 255;
 const SOURCES: &str = "GITFORGE_MCP_ACTIONS_SOURCES";
 
 /// Only the operator can grant a source, and only for one exact destination.
@@ -31,7 +34,7 @@ struct Grant {
 }
 
 pub fn encode_source(bytes: Vec<u8>, base64: bool) -> Result<Secret, ToolError> {
-    if bytes.is_empty() || bytes.len() > MAX_BYTES || (base64 && bytes.len() > MAX_BYTES * 3 / 4) {
+    if bytes.is_empty() || bytes.len() > MAX_BYTES || (base64 && bytes.len() > MAX_BINARY_BYTES) {
         return Err(error("Source must contain 1 to 49152 bytes after encoding"));
     }
     Ok(Secret::new(if base64 {
@@ -117,7 +120,7 @@ fn safe_error(_: ApiError) -> ToolError {
 }
 fn valid_name(s: &str) -> bool {
     !s.is_empty()
-        && s.len() <= 255
+        && s.len() <= MAX_NAME
         && !s.as_bytes()[0].is_ascii_digit()
         && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
         && !s.to_ascii_uppercase().starts_with("GITHUB_")
@@ -136,7 +139,7 @@ fn check_delete_confirmation(p: &Params) -> Result<(), ToolError> {
     Ok(())
 }
 
-pub async fn run(session: &Session, p: &Params, stdin: Option<Secret>) -> Result<Value, ToolError> {
+fn check_action(session: &Session, p: &Params) -> Result<(), ToolError> {
     if !matches!(p.action.as_str(), "list" | "set" | "delete")
         || !matches!(p.kind.as_str(), "secrets" | "variables")
     {
@@ -154,16 +157,18 @@ pub async fn run(session: &Session, p: &Params, stdin: Option<Secret>) -> Result
     if p.action != "list" && !p.name.as_deref().is_some_and(valid_name) {
         return Err(error("A valid Actions name is required"));
     }
-    let mut sources = 0;
-    if p.file.is_some() {
-        sources += 1;
-    }
-    if p.env.is_some() {
-        sources += 1;
-    }
-    if stdin.is_some() {
-        sources += 1;
-    }
+    Ok(())
+}
+
+fn input(
+    session: &Session,
+    p: &Params,
+    stdin: Option<Secret>,
+) -> Result<Option<Secret>, ToolError> {
+    let sources = [p.file.is_some(), p.env.is_some(), stdin.is_some()]
+        .into_iter()
+        .filter(|b| *b)
+        .count();
     if (p.action == "set" && sources != 1)
         || (p.action != "set" && (sources != 0 || p.base64 || p.replace))
     {
@@ -190,16 +195,22 @@ pub async fn run(session: &Session, p: &Params, stdin: Option<Secret>) -> Result
     } else {
         None
     };
+    Ok(value)
+}
+
+pub async fn run(session: &Session, p: &Params, stdin: Option<Secret>) -> Result<Value, ToolError> {
+    check_action(session, p)?;
+    let value = input(session, p, stdin)?;
+    let entry = EntryRequest {
+        kind: &p.kind,
+        name: p.name.as_deref(),
+        value: value.as_ref(),
+        delete: p.action == "delete",
+        replace: p.replace,
+    };
     session
         .forge
-        .actions_config(
-            &session.repo,
-            &p.kind,
-            p.name.as_deref(),
-            value.as_ref(),
-            p.action == "delete",
-            p.replace,
-        )
+        .actions_config(&session.repo, entry)
         .await
         .map_err(|e| match e {
             ApiError::Unavailable { reason }
@@ -211,172 +222,16 @@ pub async fn run(session: &Session, p: &Params, stdin: Option<Secret>) -> Result
         })
 }
 
-fn invalid_listing() -> ApiError {
-    ApiError::Unavailable {
-        reason: "Invalid or incomplete Actions listing".into(),
-    }
-}
+mod api;
+pub(crate) use api::request;
 
-/// A short page can be a server limit. Without a total, require an empty page.
-/// Never decide a name is free on the basis of a partial or malformed list.
-async fn entries(http: &Http, url: &str, github: bool, kind: &str) -> Result<Vec<Value>, ApiError> {
-    let mut rows = Vec::new();
-    let mut seen = std::collections::HashSet::new();
-    let mut total = None;
-    for page in 1..=100 {
-        let endpoint = format!("{url}?page={page}&per_page=50&limit=50");
-        let response = http.actions_request(Method::GET, &endpoint, None).await?;
-        let header = response
-            .headers()
-            .get("x-total-count")
-            .map(|h| {
-                h.to_str()
-                    .ok()
-                    .and_then(|v| v.parse::<u64>().ok())
-                    .ok_or_else(invalid_listing)
-            })
-            .transpose()?;
-        let body: Value = response.json().await.map_err(|_| invalid_listing())?;
-        let batch = if github {
-            let count = body["total_count"].as_u64().ok_or_else(invalid_listing)?;
-            if header.is_some_and(|n| n != count) {
-                return Err(invalid_listing());
-            }
-            total = checked_total(total, Some(count))?;
-            &body[kind]
-        } else {
-            total = checked_total(total, header)?;
-            &body
-        };
-        let batch = batch.as_array().ok_or_else(invalid_listing)?;
-        for v in batch {
-            let name = v["name"]
-                .as_str()
-                .filter(|n| !n.is_empty())
-                .ok_or_else(invalid_listing)?;
-            if !seen.insert(name.to_ascii_uppercase()) {
-                return Err(invalid_listing());
-            }
-            let mut row = json!({"name":name});
-            for key in ["created_at", "updated_at"] {
-                if let Some(timestamp) = v[key].as_str() {
-                    row[key] = json!(timestamp);
-                }
-            }
-            if kind == "variables" {
-                let field = if github { "value" } else { "data" };
-                row["value"] = json!(v[field].as_str().ok_or_else(invalid_listing)?);
-            }
-            rows.push(row);
-        }
-        if total == Some(rows.len() as u64) || (total.is_none() && batch.is_empty()) {
-            return Ok(rows);
-        }
-        if batch.is_empty() || total.is_some_and(|n| n < rows.len() as u64) {
-            break;
-        }
-    }
-    Err(invalid_listing())
-}
-
-fn checked_total(old: Option<u64>, new: Option<u64>) -> Result<Option<u64>, ApiError> {
-    if old.is_some() && new.is_some() && old != new {
-        return Err(invalid_listing());
-    }
-    Ok(old.or(new))
-}
-
-/// Shared API mechanics; GitHub seals secret payloads to the repository public key.
-#[allow(clippy::too_many_arguments)]
-pub async fn request(
-    http: &Http,
-    repo_url: &str,
-    github: bool,
-    kind: &str,
-    name: Option<&str>,
-    value: Option<&Secret>,
+/// Validated action handed to the selected driver.
+pub struct EntryRequest<'a> {
+    kind: &'a str,
+    name: Option<&'a str>,
+    value: Option<&'a Secret>,
     delete: bool,
     replace: bool,
-) -> Result<Value, ApiError> {
-    let url = format!("{repo_url}/actions/{kind}");
-    let endpoint = url::Url::parse(repo_url).map_err(|_| invalid_listing())?;
-    if endpoint.scheme() != "https" && !matches!(endpoint.host_str(), Some("127.0.0.1" | "[::1]")) {
-        return Err(ApiError::Unavailable {
-            reason: "Actions configuration requires HTTPS".into(),
-        });
-    }
-    let rows = entries(http, &url, github, kind).await?;
-    if value.is_none() && !delete {
-        return Ok(json!({"kind":kind,"items":rows}));
-    }
-    let name = name.unwrap_or_default();
-    let exists = rows.iter().any(|r| {
-        r["name"]
-            .as_str()
-            .is_some_and(|n| n.eq_ignore_ascii_case(name))
-    });
-    if value.is_some() && exists && !replace {
-        return Err(ApiError::Unavailable {
-            reason: "Entry exists; set replace=true to overwrite".into(),
-        });
-    }
-    let target = format!("{url}/{name}");
-    if delete {
-        http.actions_request(Method::DELETE, &target, None).await?;
-    } else if let Some(value) = value {
-        if kind == "secrets" {
-            let body = if github {
-                let key: Value = http
-                    .actions_request(Method::GET, &format!("{url}/public-key"), None)
-                    .await?
-                    .json()
-                    .await
-                    .map_err(|_| invalid_listing())?;
-                let invalid = || ApiError::Unavailable {
-                    reason: "Invalid repository public key".into(),
-                };
-                let key_id = key["key_id"]
-                    .as_str()
-                    .filter(|id| !id.is_empty())
-                    .ok_or_else(invalid)?;
-                let bytes = STANDARD
-                    .decode(key["key"].as_str().ok_or_else(invalid)?)
-                    .map_err(|_| invalid())?;
-                let bytes: [u8; 32] = bytes.try_into().map_err(|_| invalid())?;
-                let message = value.expose().as_bytes();
-                let mut encrypted = vec![0; message.len() + dryoc::constants::CRYPTO_BOX_SEALBYTES];
-                dryoc::classic::crypto_box::crypto_box_seal(&mut encrypted, message, &bytes)
-                    .map_err(|_| invalid())?;
-                json!({"key_id":key_id,"encrypted_value":STANDARD.encode(encrypted)})
-            } else {
-                json!({"data":value.expose()})
-            };
-            http.actions_request(Method::PUT, &target, Some(&body))
-                .await?;
-        } else {
-            let body = json!({"name":name,"value":value.expose()});
-            if exists {
-                if github {
-                    http.actions_request(Method::PATCH, &target, Some(&body))
-                        .await?;
-                } else {
-                    http.actions_request(Method::PUT, &target, Some(&body))
-                        .await?;
-                }
-            } else {
-                let create = if github {
-                    url.as_str()
-                } else {
-                    target.as_str()
-                };
-                http.actions_request(Method::POST, create, Some(&body))
-                    .await?;
-            }
-        }
-    }
-    Ok(
-        json!({"kind":kind,"name":name,"operation":if delete {"deleted"} else if exists {"replaced"} else {"created"},"reversible":false}),
-    )
 }
 
 #[cfg(test)]
@@ -440,11 +295,13 @@ mod tests {
             &http,
             &server.uri(),
             false,
-            "secrets",
-            None,
-            None,
-            false,
-            false,
+            EntryRequest {
+                kind: "secrets",
+                name: None,
+                value: None,
+                delete: false,
+                replace: false,
+            },
         )
         .await
         .unwrap();
@@ -453,11 +310,13 @@ mod tests {
             &http,
             &server.uri(),
             false,
-            "secrets",
-            Some("KEY"),
-            Some(&Secret::new("private-payload")),
-            false,
-            false,
+            EntryRequest {
+                kind: "secrets",
+                name: Some("KEY"),
+                value: Some(&Secret::new("private-payload")),
+                delete: false,
+                replace: false,
+            },
         )
         .await;
         assert!(matches!(result, Err(ApiError::Unavailable { .. })));
@@ -503,11 +362,13 @@ mod tests {
             &http,
             &server.uri(),
             true,
-            "secrets",
-            Some("KEY"),
-            Some(&Secret::new("private-payload")),
-            false,
-            false,
+            EntryRequest {
+                kind: "secrets",
+                name: Some("KEY"),
+                value: Some(&Secret::new("private-payload")),
+                delete: false,
+                replace: false,
+            },
         )
         .await
         .unwrap();
@@ -550,7 +411,7 @@ mod tests {
         assert!(encode_source(vec![255], false).is_err());
         assert!(encode_source(vec![], false).is_err());
         assert!(encode_source(vec![1; MAX_BYTES + 1], false).is_err());
-        assert!(encode_source(vec![1; MAX_BYTES * 3 / 4 + 1], true).is_err());
+        assert!(encode_source(vec![1; MAX_BINARY_BYTES + 1], true).is_err());
     }
 
     #[tokio::test]
@@ -582,11 +443,13 @@ mod tests {
                     &http,
                     &server.uri(),
                     false,
-                    "secrets",
-                    Some("key"),
-                    Some(&Secret::new("private-payload")),
-                    false,
-                    false
+                    EntryRequest {
+                        kind: "secrets",
+                        name: Some("key"),
+                        value: Some(&Secret::new("private-payload")),
+                        delete: false,
+                        replace: false
+                    }
                 )
                 .await
                 .is_err()
@@ -617,11 +480,13 @@ mod tests {
                 &http,
                 &server.uri(),
                 false,
-                "secrets",
-                Some("KEY"),
-                Some(&Secret::new("private-payload")),
-                false,
-                false,
+                EntryRequest {
+                    kind: "secrets",
+                    name: Some("KEY"),
+                    value: Some(&Secret::new("private-payload")),
+                    delete: false,
+                    replace: false,
+                },
             )
             .await
             .unwrap_err();
@@ -653,11 +518,13 @@ mod tests {
                     &http,
                     &forge.uri(),
                     true,
-                    "variables",
-                    None,
-                    None,
-                    false,
-                    false,
+                    EntryRequest {
+                        kind: "variables",
+                        name: None,
+                        value: None,
+                        delete: false,
+                        replace: false,
+                    },
                 )
                 .await
                 .unwrap();
@@ -679,11 +546,13 @@ mod tests {
                 &http,
                 &forge.uri(),
                 true,
-                "variables",
-                Some("REGION"),
-                Some(&Secret::new("east")),
-                false,
-                exists,
+                EntryRequest {
+                    kind: "variables",
+                    name: Some("REGION"),
+                    value: Some(&Secret::new("east")),
+                    delete: false,
+                    replace: exists,
+                },
             )
             .await
             .unwrap();

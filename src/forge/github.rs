@@ -137,23 +137,9 @@ impl Forge for Github {
     async fn actions_config(
         &self,
         repo: &RepoRef,
-        kind: &str,
-        name: Option<&str>,
-        value: Option<&crate::secret::Secret>,
-        delete: bool,
-        replace: bool,
+        entry: crate::actions_config::EntryRequest<'_>,
     ) -> Result<serde_json::Value, ApiError> {
-        crate::actions_config::request(
-            &self.http,
-            &self.repo_api(repo, ""),
-            true,
-            kind,
-            name,
-            value,
-            delete,
-            replace,
-        )
-        .await
+        crate::actions_config::request(&self.http, &self.repo_api(repo, ""), true, entry).await
     }
 
     async fn whoami(&self) -> Result<User, ApiError> {

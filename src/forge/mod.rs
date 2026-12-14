@@ -32,11 +32,7 @@ pub trait Forge: Send + Sync {
     fn actions_config(
         &self,
         repo: &RepoRef,
-        kind: &str,
-        name: Option<&str>,
-        value: Option<&crate::secret::Secret>,
-        delete: bool,
-        replace: bool,
+        entry: crate::actions_config::EntryRequest<'_>,
     ) -> impl Future<Output = Result<serde_json::Value, ApiError>> + Send;
 
     /// The account the credential belongs to.
@@ -272,13 +268,9 @@ impl Forge for AnyForge {
     async fn actions_config(
         &self,
         repo: &RepoRef,
-        kind: &str,
-        name: Option<&str>,
-        value: Option<&crate::secret::Secret>,
-        delete: bool,
-        replace: bool,
+        entry: crate::actions_config::EntryRequest<'_>,
     ) -> Result<serde_json::Value, ApiError> {
-        delegate!(self, f => f.actions_config(repo, kind, name, value, delete, replace))
+        delegate!(self, f => f.actions_config(repo, entry))
     }
 
     async fn whoami(&self) -> Result<User, ApiError> {
