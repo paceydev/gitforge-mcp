@@ -1,9 +1,8 @@
 # What works on which forge
 
-The minimum Gitea, Forgejo and GitHub versions for each capability, checked against each forge's own API description.
+Compare supported actions, minimum versions and permission requirements across Gitea, Forgejo and GitHub.
 
-These are the minimum versions that have the API each capability needs. The
-contract tests check this table against each server's own API description.
+The local contract suite checks version gates against Gitea and Forgejo API descriptions. GitHub uses mock responses in CI and optional live contract tests.
 
 | Capability | Gitea | Forgejo | GitHub |
 |---|---|---|---|
@@ -18,6 +17,7 @@ contract tests check this table against each server's own API description.
 | CI outside the forge, from commit statuses | ✓ | ✓ | ✓ (and check runs) |
 | Pull requests | ✓ | ✓ | ✓ |
 | Merge once checks pass | ✓ | ✓ | ✓ (if the repository allows auto-merge) |
+| [Repository Actions secrets and variables](../tools/actions-config.md) (repo admin, Actions enabled) | ✓ | ✓ | ✓ (sealed secrets) |
 | Repository settings, branch protection, webhooks (repo admin) | ✓ | ✓ | ✓ (classic branch protection) |
 | Webhook delivery history | — | — | ✓ |
 

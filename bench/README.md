@@ -1,7 +1,9 @@
 # Benchmark: gitforge-mcp against a skills approach
 
 > **Status: full run on Sonnet done.** Results are in [Results](#results).
-> The Haiku run is planned for the end of November 2026.
+> Some checkout files reveal clues for T3, T5 and T7. Before running Haiku,
+> revise those scenarios and make credential access explicit for the `none` arm.
+> Compare models on the same revised scenarios. The results below describe the original run.
 
 This benchmark compares an MCP server with skills (a SKILL.md plus helper scripts), using the same questions, forge state and model for every approach. Answers are graded mechanically, with correctness, cost and tool usage reported separately.
 

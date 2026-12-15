@@ -4,7 +4,7 @@ Install gitforge-mcp, connect it to your agent, and check that it can see your f
 
 ## Install
 
-Use Homebrew on macOS or Linux, or download the archive for your system and architecture from [GitHub Releases](https://github.com/paceydev/gitforge-mcp/releases/latest). Git is required to read the checkout and its remote.
+For **0.2.3**, use Homebrew on macOS or Linux, or download the archive for your system and architecture from [GitHub Releases](https://github.com/paceydev/gitforge-mcp/releases/latest). Git is required to read the checkout and its remote.
 
 | System | Architecture | Archive target |
 |---|---|---|
@@ -15,7 +15,7 @@ Use Homebrew on macOS or Linux, or download the archive for your system and arch
 | Windows | x64 | `x86_64-pc-windows-msvc.zip` |
 | Windows | ARM64 | `aarch64-pc-windows-msvc.zip` |
 
-Each filename starts with `gitforge-mcp-<version>-`. Native CI builds and tests each target. The first release has no Apple or Windows publisher signature. macOS Gatekeeper, Windows SmartScreen and managed-device policies may restrict execution. Signing and native installers are planned.
+Each filename starts with `gitforge-mcp-<version>-`. Native CI builds and tests each target. The 0.2.3 binaries have no Apple or Windows publisher signature. macOS Gatekeeper, Windows SmartScreen and managed-device policies may restrict execution. Signing and native installers are planned.
 
 ### Homebrew (macOS and Linux)
 
@@ -30,6 +30,7 @@ Upgrade with:
 ```sh
 brew update
 brew upgrade paceydev/tap/gitforge-mcp
+"$(brew --prefix)/bin/gitforge-mcp" --version
 ```
 
 Find the executable's full path for your MCP client:
@@ -44,12 +45,12 @@ If you previously installed with Cargo or copied a binary onto your PATH, check 
 
 ### macOS ZIP
 
-Extract the ZIP for your Mac, then install the executable into a directory on your PATH. For Apple Silicon and version 0.2.0:
+Extract the ZIP for your Mac, then install the executable into a directory on your PATH. For Apple Silicon, run these commands from the download directory:
 
 ```sh
-unzip gitforge-mcp-0.2.0-aarch64-apple-darwin.zip
+unzip gitforge-mcp-0.2.3-aarch64-apple-darwin.zip
 mkdir -p "$HOME/.local/bin"
-install -m 755 gitforge-mcp-0.2.0-aarch64-apple-darwin/gitforge-mcp "$HOME/.local/bin/gitforge-mcp"
+install -m 755 gitforge-mcp-0.2.3-aarch64-apple-darwin/gitforge-mcp "$HOME/.local/bin/gitforge-mcp"
 ```
 
 Use the `x86_64-apple-darwin` archive on Intel.
@@ -59,18 +60,18 @@ Use the `x86_64-apple-darwin` archive on Intel.
 The installer selects x64 or ARM64, verifies the archive's SHA-256 checksum and installs into `~/.local/bin`:
 
 ```sh
-curl --proto '=https' --tlsv1.2 -fsSL https://raw.githubusercontent.com/paceydev/gitforge-mcp/v0.2.0/install.sh | sh
+curl --proto '=https' --tlsv1.2 -fsSL https://raw.githubusercontent.com/paceydev/gitforge-mcp/v0.2.3/install.sh | GITFORGE_VERSION=0.2.3 sh
 ```
 
-You can download and inspect `install.sh` before running it. Set `GITFORGE_INSTALL_DIR` to choose another directory and `GITFORGE_VERSION` to choose a release. These variables configure the installer. They do not configure the MCP server. A manual install can extract the matching archive and copy its executable to a directory on your PATH.
+Keep `GITFORGE_VERSION=0.2.3` on the `sh` side of the pipe. The installer in this tag defaults to an older binary. To inspect the script first, save it locally and run `GITFORGE_VERSION=0.2.3 sh install.sh`. Set `GITFORGE_INSTALL_DIR` to change the destination. You can also extract the matching archive manually and copy the executable to a directory on your PATH.
 
 ### Windows
 
-Extract the ZIP with Explorer or PowerShell. For x64 and version 0.2.0:
+Extract the ZIP with Explorer or PowerShell. For x64, run these commands from the download directory:
 
 ```powershell
-Expand-Archive .\gitforge-mcp-0.2.0-x86_64-pc-windows-msvc.zip -DestinationPath .
-.\gitforge-mcp-0.2.0-x86_64-pc-windows-msvc\gitforge-mcp.exe --version
+Expand-Archive .\gitforge-mcp-0.2.3-x86_64-pc-windows-msvc.zip -DestinationPath .
+.\gitforge-mcp-0.2.3-x86_64-pc-windows-msvc\gitforge-mcp.exe --version
 ```
 
 Move the extracted directory to a permanent location, then add it to your user PATH or give your MCP client the executable's full path. Use the `aarch64-pc-windows-msvc` ZIP on ARM64.
@@ -100,16 +101,16 @@ Each release also includes the attestation bundle as `attestation.json`.
 
 ### From source
 
-The crates.io package provides 0.2.1 with guided setup and requires Rust 1.89 or later:
-
-```sh
-cargo install gitforge-mcp --locked --version 0.2.1
-```
-
-Or, from a clone:
+To build 0.2.3, use Rust 1.100 or later. From the [v0.2.3 source tree](https://github.com/paceydev/gitforge-mcp/tree/v0.2.3), run:
 
 ```sh
 cargo install --locked --path .
+```
+
+The separately published crates.io package is at 0.2.1 and requires Rust 1.89 or later. It includes `init` but predates Actions configuration and the latest CI and dependency fixes. Only use the following command if you need that older release:
+
+```sh
+cargo install gitforge-mcp --locked --version 0.2.1
 ```
 
 Cargo installs into `~/.cargo/bin` (`%USERPROFILE%\.cargo\bin` on Windows). Ensure the installation directory is on your PATH, then check:
@@ -126,7 +127,7 @@ configure. If yours doesn't, pass `--dir <path>` or set `GITFORGE_MCP_DIR`.
 
 ### Guided setup
 
-`gitforge-mcp init` is available in 0.2.1 and later. If you installed the 0.2.0 binary, use the manual instructions below.
+Homebrew, GitHub downloads and the crates.io package all include guided setup. For manual registration, skip to [Claude Code](#claude-code), [Codex](#codex) or [other MCP clients](#other-mcp-clients).
 
 ```sh
 gitforge-mcp init

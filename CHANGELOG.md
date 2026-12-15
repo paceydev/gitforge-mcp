@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+- Correct the Linux installer default and refresh installation, Actions configuration and CI guidance for 0.2.3.
+
 ## [0.2.3] - 2026-12-15
 
 ### Added

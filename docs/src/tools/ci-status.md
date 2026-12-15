@@ -11,8 +11,18 @@ The CI verdict for a commit, with every run and job behind it, where CI has got 
 | `run` | A run number, as in the forge's run URLs (on GitHub, the run id). |
 | `jobs` | Which jobs to list: `attention` (default: failed, cancelled and unfinished ones), `all`, or `none`. |
 
-## Reply
+## How jobs are counted
 
+The server follows job pages before computing the verdict. For example, a
+failure on job 51 counts even if the forge returns only 50 jobs per page.
+The `jobs` option changes the reply size without changing the verdict.
+[`ci_wait`](ci-wait.md) uses the same jobs. [`ci_logs`](ci-logs.md) can
+select a job from a later page by name.
+
+If pagination repeats job IDs or exceeds 100 pages, the request fails
+instead of reporting a verdict from incomplete results.
+
+## Reply
 
 ```jsonc
 {

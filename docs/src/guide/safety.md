@@ -12,10 +12,10 @@ call is the easy one, and so that a refusal always says why.
 |---|---|
 | A tool that can't work on this forge | It isn't offered. Each tool is gated on the forge's kind and version and your permissions, and a tool missing from the gate table is never offered. |
 | An action your access doesn't allow | It isn't in the tool's schema, and a call naming it is refused with the forge's reason. |
-| Any change at all, when you don't want one | `--read-only`: `ci_control` disappears, `pull_request` offers only `list`, `get` and `reviews`, and `repo_settings` only `get` and `plan`, whatever the token allows. |
+| Any change at all, when you don't want one | `--read-only` hides `ci_control` and removes write actions from `pull_request`, `repo_settings` and `actions_config`. Readable variables remain visible. |
 | A settings change other than the one reviewed | `repo_settings` `apply` takes the fingerprint `plan` returned and refuses if the section changed since; `revert` requires a post-apply fingerprint and refuses if the section changed after the apply. |
 | A webhook secret in the conversation | Secrets are write-only: no forge returns one, and every `repo_settings` reply, errors from the forge included, has any secret from the request scrubbed. |
-| An Actions secret in a tool reply | Secret values come from a local file or environment variable, never MCP arguments. Listings and write replies allowlist metadata; GitHub values are sealed with the repository public key. |
+| An Actions secret in a tool reply | MCP uploads require a [source grant](../tools/actions-config.md#authorize-a-source) tied to the repository, kind, name and encoding. GitHub secrets are sealed with the repository public key. Secret listings omit values. |
 | Accidental deletion of an Actions secret or variable | `actions_config` refuses deletion unless `confirm_delete=true`; deletion is irreversible and has no undo. |
 | Merging commits nobody reviewed | `merge` and `merge_when_ready` take `expected_head_sha` and refuse if the branch has moved. The forge checks it too. |
 | Merging before CI passed | `merge` refuses unless CI on the head commit is `success`. `nothing_ran` (every job skipped) doesn't count. Turning this off takes `require_ci: false`. |
@@ -49,6 +49,8 @@ covered by contract tests against each forge version in the test matrix.
 |---|---|
 | `pull_request` `create`, `merge` | write access to the repository |
 | `pull_request` `merge_when_ready`, `cancel_auto_merge` | write access, and the forge's auto-merge (on GitHub, the repository must allow it) |
+| `actions_config` `set`, `delete` | repository admin, Actions enabled and token permission for the entry type. MCP `set` needs a source grant. Deletion needs `confirm_delete=true`. |
+| `repo_settings` `apply`, `revert`, `test_webhook` | repository admin and permission to change the relevant settings |
 | `ci_control` `cancel`, `rerun`, `rerun_failed`, `dispatch` | write access, and a forge version with that API (see [`ci_control`](../tools/ci-control.md)) |
 
 On Jenkins, which doesn't say what a user may do, writes are offered to
@@ -86,16 +88,13 @@ because GitHub can't do it afterwards.
 - Tokens come from an environment variable, the OS keyring, the GitHub CLI
   or git's credential helper, at the moment they're needed. See
   [Credentials](credentials.md).
-- The server never writes a token to disk. The probe cache holds the
-  forge's kind and version, your login and your permissions only.
+- The probe cache excludes tokens. If you choose to save a token during setup or with `auth set`, the server uses the OS keyring.
 - git's credential helper is asked non-interactively: no prompts, no
   askpass or credential-manager windows.
 - `forge_context`, `gitforge-mcp config` and `gitforge-mcp auth status` say
   where a credential came from, never what it is.
 - Give a token the narrowest scopes that cover what you need:
-  `read:repository` on Gitea and Forgejo is enough for everything
-  read-only. Or run with `--read-only` and rule writes out whatever the
-  token allows.
+  start with `read:repository` for ordinary CI reads on Gitea and Forgejo. Use `--read-only` to disable writes even if your credential permits them.
 
 ## Reporting a vulnerability
 
