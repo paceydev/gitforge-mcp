@@ -13,9 +13,4 @@ The end of each failed job's log, trimmed and searchable.
 | `grep` | A regular expression: keep only matching lines, before `tail` applies. Case-insensitive. |
 | `timestamps` | Keep the runner's timestamp on each line. |
 
-The end of each failed job's log, without the timestamp on every line:
-80 lines by default. Pick jobs with `job` (part of the name) or `all`, keep
-matching lines with `grep` (a regular expression), or read a whole log with
-`tail: 0`. Output is capped at about 60,000 characters per job, keeping the
-end. Forgejo 16 and later serve just the end of a log, so a tail is cheap
-there.
+The server selects jobs across all pages and returns logs for up to six matches. If more match, use `job` to narrow the search. By default it removes timestamps and returns the last 80 lines. Even with `tail: 0`, the reply keeps at most 60,000 bytes per job, starting from the end. Forgejo 16 and later support ranged reads for log tails.

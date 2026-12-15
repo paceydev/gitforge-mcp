@@ -2,13 +2,17 @@
 
 List, set and delete repository Actions secrets and variables without passing secret values through the model.
 
+Available in 0.2.3 for repository admins with Actions enabled. See [credentials](../guide/credentials.md) for token permissions.
+
 | `action` | Behavior |
 |---|---|
 | `list` *(default)* | List names and timestamps; variables include plaintext values |
 | `set` | Create an entry, or replace it with explicit consent |
 | `delete` | Delete the named entry; requires `confirm_delete=true` |
 
-`kind` is `secrets` (default) or `variables`. `name` identifies an entry.
+`kind` is `secrets` (default) or `variables`. For `set` and `delete`, supply a
+`name` of up to 255 ASCII letters, digits or underscores. A name cannot start
+with a digit or with `GITHUB_`, `GITEA_` or `FORGEJO_`, regardless of case.
 For `set`, supply exactly one source: `file` (a path local to the server)
 or `env` (an environment variable name in the server process). Inline values
 are rejected. `base64` encodes the source bytes before upload, useful for
@@ -24,13 +28,9 @@ values; there is no revert. After an uncertain write, list names before retrying
 {"action":"set","name":"SIGNING_CERT","file":"/secure/cert.p12","base64":true}
 ```
 
-Gitea, Forgejo and GitHub are supported. Repository admin access is required.
-Tokens also need repository write scope on Gitea/Forgejo or the appropriate
-Secrets/Variables read/write permission on GitHub. Read-only mode offers
-only `list`; archived repositories reject writes. GitHub secrets are encrypted
+Read-only mode offers only `list`. Archived repositories reject writes. GitHub secrets are encrypted
 with the repository public key using a libsodium-compatible sealed box.
-Secret listings contain only names and timestamps; write responses contain
-only the name and operation. Variables are public configuration, so their
+Secret listings contain names and available timestamps. Write responses include the kind, name, operation and `reversible: false`. Variables are public configuration, so their
 values are readable. Never store credentials as variables.
 
 For humans, stdin avoids command arguments and shell history:

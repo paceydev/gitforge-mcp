@@ -1,12 +1,12 @@
 # gitforge-mcp
 
-An MCP server that lets coding agents check CI, investigate failures, work with pull requests and manage repository settings on **GitHub**, **Gitea** and **Forgejo**. It also connects to **Woodpecker** and **Jenkins** for CI running outside the forge.
+An MCP server that lets coding agents check CI, investigate failures, work with pull requests, manage repository settings and configure Actions secrets and variables on **GitHub**, **Gitea** and **Forgejo**. It also connects to **Woodpecker** and **Jenkins** for CI running outside the forge.
 
 It works with the Git checkout you open in your agent, detects the forge and its version, and offers tools according to the capabilities and permissions it finds. One executable works with Claude Code, Codex and other MCP clients.
 
 ## Installation
 
-On macOS, install with [Homebrew](https://brew.sh):
+**Version 0.2.3** is available from Homebrew and GitHub Releases. On macOS or Linux, install with [Homebrew](https://brew.sh):
 
 ```sh
 brew install paceydev/tap/gitforge-mcp
@@ -23,12 +23,18 @@ Download a binary for macOS, Linux or Windows from the [latest release](https://
 | Linux | Use the installer below, or extract a release archive. The binaries require glibc 2.35 or later. |
 
 ```sh
-curl --proto '=https' --tlsv1.2 -fsSL https://raw.githubusercontent.com/paceydev/gitforge-mcp/v0.2.0/install.sh | sh
+curl --proto '=https' --tlsv1.2 -fsSL https://raw.githubusercontent.com/paceydev/gitforge-mcp/v0.2.3/install.sh | GITFORGE_VERSION=0.2.3 sh
 ```
 
-The Linux installer verifies the archive checksum and installs into `~/.local/bin`. The first release binaries are unsigned; [installation details](docs/src/guide/getting-started.md) explain checksums, attestations and platform security prompts.
+The Linux installer verifies the archive checksum and installs into `~/.local/bin`. Keep the version override when using the tagged installer. See [installation and verification](docs/src/guide/getting-started.md) for checksums, attestations and platform security prompts.
 
-To install 0.2.1 from crates.io, install Rust 1.89 or later, then run:
+To build 0.2.3 with Rust 1.100 or later, run this from the [release source](https://github.com/paceydev/gitforge-mcp/tree/v0.2.3):
+
+```sh
+cargo install --locked --path .
+```
+
+The [crates.io package](https://crates.io/crates/gitforge-mcp) is still at 0.2.1 (Rust 1.89+). It includes guided setup but lacks Actions configuration and the latest CI pagination and dependency fixes. To install that older version:
 
 ```sh
 cargo install gitforge-mcp --locked --version 0.2.1
@@ -44,7 +50,7 @@ A source install puts the executable in Cargo's binary directory. Ensure the ins
 
 ## Quick start
 
-With 0.2.1 or later, run this inside your checkout:
+Run this inside the checkout you want to use:
 
 ```sh
 gitforge-mcp init
@@ -52,7 +58,7 @@ gitforge-mcp init
 
 It checks the forge connection and credentials, lets you choose Claude Code, Codex or both, and shows proposed user-level settings before asking to save them. Preview with `gitforge-mcp init --dry-run`.
 
-Use the manual instructions below if you installed version 0.2.0.
+Restart your MCP client after setup or an upgrade. If you prefer manual registration, choose your client below.
 
 ### Claude Code
 
@@ -106,8 +112,7 @@ Available actions depend on the forge, its version and your permissions. The sup
 
 Repository admins can also manage Actions secrets and variables with the
 [`actions_config` tool](docs/src/tools/actions-config.md). Secret values come
-from a preauthorized file or environment variable. Configure source grants in the server environment before using MCP to set an entry. For a
-human operator, `gitforge-mcp secret set NAME --base64 < secret-file` reads from stdin.
+from a preauthorized file or environment variable. Configure [source grants](docs/src/tools/actions-config.md#authorize-a-source) before using MCP to set an entry. For a direct upload, `gitforge-mcp secret set NAME --base64 < secret-file` reads from stdin.
 
 ## Documentation
 

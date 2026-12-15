@@ -13,9 +13,7 @@ run. stdout carries the protocol, and logs go to stderr.
 
 ## `gitforge-mcp init`
 
-Available in 0.2.1 and later. Version 0.2.0 uses the manual client setup in [Getting started](getting-started.md).
-
-Guides setup for Claude Code, Codex, both, or a connection check only:
+Run the guided setup from a checkout. Choose Claude Code, Codex, both, or a connection check only. [Getting started](getting-started.md) also covers manual client setup.
 
 ```sh
 gitforge-mcp init
@@ -45,7 +43,7 @@ Without `--dry-run`, setup requires an interactive terminal and refuses redirect
 
 ## `gitforge-mcp config`
 
-Shows every setting and where it came from: an option, an environment
+Shows the checkout, host settings and credential sources, including where each value came from: an option, an environment
 variable, the config file, the git remote or a default. Run it inside the
 repository:
 
@@ -145,19 +143,20 @@ Manages the token kept in the OS keyring. See [Credentials](credentials.md).
 
 ## `gitforge-mcp secret`
 
-Sets a repository Actions secret from stdin, keeping the value out of command
-arguments and shell history:
+Available in 0.2.3. A repository admin can set an Actions secret from a pipe or redirected file. The command refuses interactive input.
 
 ```sh
 gitforge-mcp secret set SIGNING_CERT --base64 < /secure/cert.p12
 ```
 
-Use `--replace` to overwrite an existing secret. `--base64` encodes the
-input bytes for binary data or line ending preservation. The `actions_config`
-tool also manages repository Actions secrets and variables; use a local
-`file` or server environment variable as its source. Secret values never
-belong in MCP arguments. GitHub secrets are encrypted with its repository
-public key before sending.
+Use `--replace` to overwrite an existing secret. Without `--base64` the input
+must be UTF-8. For binary files, use `--base64` and decode the result in your
+workflow. The final value must contain 1 to 49,152 bytes.
+
+The stdin command does not require a source grant. To let an MCP client
+upload a secret or set a readable variable, [authorize the exact source and
+destination](../tools/actions-config.md#authorize-a-source) first. Keep secret
+values out of tool arguments.
 
 ## Exit codes
 

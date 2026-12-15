@@ -337,3 +337,24 @@ fn config_examples_are_valid_config() {
     }
     assert!(checked >= 2, "found {checked} config examples");
 }
+
+/// A tagged script can still carry an old default. The pipe must set the
+/// version for sh, and the download examples must match the packaged binaries.
+#[test]
+fn installation_examples_match_the_release() {
+    let version = env!("CARGO_PKG_VERSION");
+    let installer = page(&root().join("install.sh"));
+    assert!(installer.contains(&format!("GITFORGE_VERSION:-{version}}}")));
+    let guide = page(&src().join("guide/getting-started.md"));
+    let command = format!("/v{version}/install.sh | GITFORGE_VERSION={version} sh");
+    for doc in [&page(&root().join("README.md")), &guide] {
+        assert!(
+            doc.contains(&command),
+            "expected installer ending in {command}"
+        );
+    }
+    for target in ["aarch64-apple-darwin", "x86_64-pc-windows-msvc"] {
+        let archive = format!("gitforge-mcp-{version}-{target}.zip");
+        assert!(guide.contains(&archive), "missing {archive}");
+    }
+}

@@ -1,6 +1,6 @@
 # gitforge-mcp
 
-An MCP server that lets coding agents work with CI, pull requests and repository settings on Gitea, Forgejo and GitHub, offering only the tools that will work there.
+An MCP server that lets coding agents work with CI, pull requests, Actions configuration and repository settings on Gitea, Forgejo and GitHub, offering only the tools that will work there.
 
 <div class="hero-actions">
 <a class="hero-button primary" href="guide/getting-started.html">Get started</a>
@@ -14,7 +14,7 @@ points at and what that forge's version supports, and offers **only the
 tools that will work there**. Claude Code, Codex and any other MCP client
 can use it.
 
-> **First public version: 0.2.0.** Native binaries are published for macOS, Linux and Windows on x64 and ARM64. See [Getting started](guide/getting-started.md) for installation and verification.
+> **Release 0.2.3** is available through Homebrew and as native downloads for macOS, Linux and Windows on x64 and ARM64. See [Getting started](guide/getting-started.md) for installation and verification.
 
 ## What it does
 
@@ -35,6 +35,9 @@ can use it.
 - **Changes settings you can review and undo.** [`repo_settings`](tools/repo-settings.md)
   plans a change to merge options, branch protection or webhooks, applies
   exactly what was planned, and reverts it.
+- **Manages Actions secrets and variables.** [Authorize a source](tools/actions-config.md#authorize-a-source)
+  for a specific repository and entry, or pipe a secret directly into
+  `gitforge-mcp secret set`. The tool lists secret names and readable variable values.
 - **Reaches CI outside the forge.** [Woodpecker](ci/woodpecker.md) and
   [Jenkins](ci/jenkins.md) through their own APIs, and anything else
   through [commit statuses](ci/statuses.md).
@@ -47,11 +50,14 @@ can use it.
 
 ## Try it
 
-```bash
-claude mcp add --scope user gitforge -- gitforge-mcp
+From a checkout, preview setup for Claude Code or Codex, then save the settings you approve.
+
+```sh
+gitforge-mcp init --dry-run
+gitforge-mcp init
 ```
 
-Then ask your agent *"did my push pass?"*. The [getting started
+Restart your client and ask your agent *"did my push pass?"*. The [getting started
 guide](guide/getting-started.md) covers installing, other agents, and
 tokens.
 

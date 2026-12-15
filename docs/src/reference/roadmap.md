@@ -1,13 +1,27 @@
 # Roadmap
 
-Current capabilities, release work and known limitations.
+What ships today, what is under consideration and where the current limits are.
 
-The first public version supports CI, pull requests and repository settings on Gitea, Forgejo and GitHub, with Woodpecker and Jenkins integrations. See the [compatibility table](forges.md) for action and version limits.
+## Available now
 
-Homebrew installation is available through the [paceydev tap](https://github.com/paceydev/homebrew-tap) for macOS and Linux. See [getting started](../guide/getting-started.md).
+[Homebrew and GitHub Releases](../guide/getting-started.md) provide 0.2.3 with
+guided setup for Claude Code and Codex. This release adds [Actions secrets
+and variables](../tools/actions-config.md) and checks every job page before
+reporting a CI verdict. The crates.io package remains at 0.2.1.
 
-Guided `gitforge-mcp init` setup for Claude Code and Codex is available in the 0.2.1 source package. GitHub binary downloads and Homebrew currently provide 0.2.0, which uses manual client setup; their 0.2.1 update is pending.
+See [forge compatibility](forges.md) for version and permission requirements
+and the [changelog](../development/changelog.md) for release history.
 
-Upcoming work includes Apple signing and notarization, and Windows signing and installers.
+## Planned work
 
-Duration forecasts use forge-native history. Woodpecker and Jenkins forecasts remain future work. GitHub settings use classic branch protection; repository rulesets are outside the current settings API. Live GitHub contract tests are opt-in and require a disposable repository; CI uses fake GitHub responses.
+- Validate the WinGet package on Windows x64 and ARM64 before submitting it.
+  Use the [Windows ZIP](../guide/getting-started.md#windows) in the meantime.
+- Add publisher signing for Windows and Developer ID signing and notarization for macOS.
+- Extend release support from pull requests and CI through release assets,
+  provenance verification and Homebrew updates.
+
+## Current limits
+
+Duration estimates use forge-native history. Woodpecker and Jenkins forecasts
+are still planned. GitHub repository settings support classic branch protection.
+Repository rulesets are outside the current settings API.

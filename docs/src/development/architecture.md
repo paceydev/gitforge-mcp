@@ -57,7 +57,7 @@ How a request travels through the server, which module owns each step, and the r
 
 | Module | Owns |
 |---|---|
-| `main.rs` | The command line: serve, `config`, `context`, `call`, `wait`, `auth`. |
+| `main.rs` | The command line, including `serve`, `init`, `config`, `context`, `call`, `wait`, `backtest`, `secret` and `auth`. |
 | `server.rs` | The MCP server: routing, the `GATES` and `ACTIONS` tables, tool schemas and annotations, `ci_wait` as an MCP task. |
 | `tools.rs` | What each tool does, in terms of a `Session`. |
 | `context.rs` | The probe that ties binding, credentials, the forge and capabilities together. |
@@ -66,7 +66,8 @@ How a request travels through the server, which module owns each step, and the r
 | `auth.rs`, `secret.rs` | Finding credentials, and a type that never prints them. |
 | `config.rs`, `config_report/` | The config file, and the report `gitforge-mcp config` prints. |
 | `repo_settings.rs`, `settings/` | Settings requests, shared fields, plans and the operations that undo changes. Each forge driver translates them to its API. |
-| `actions_config.rs` | Actions secrets and variables, including local value sources, safeguards and shared API behavior. |
+| `init/` | Connection checks, previews, backups and user-level client registration. |
+| `actions_config.rs`, `actions_config/api.rs` | Source authorization, input validation, paginated listings, secret encryption and writes. |
 | `cache.rs`, `history.rs` | The last good probe, and run history for estimates, on disk. |
 | `forge/` | The `Forge` trait and its drivers: `gitea.rs` (Gitea and Forgejo), `github.rs`, the shared HTTP client and response shapes. |
 | `external/` | CI outside the forge through its own API: `woodpecker.rs`, `jenkins.rs`. |
