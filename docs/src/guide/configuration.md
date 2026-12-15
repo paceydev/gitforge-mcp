@@ -4,9 +4,7 @@ Most setups need none; a config file covers hosts the server can't work out on i
 
 The server learns almost everything from the repository it's started in: the
 forge from the git remote, the forge's kind and version by asking it, and
-your credential from the places in [Credentials](credentials.md). Settings
-live in one file, keyed by host, rather than in environment variables, so one
-file covers every forge and CI system you use.
+your credential from the places in [Credentials](credentials.md). Host settings live in one file. The server process can also receive option overrides and [Actions source grants](#actions-source-grants) through its environment.
 
 To see what the server would use, and where each value came from, run
 [`gitforge-mcp config`](command-line.md#gitforge-mcp-config) inside the
@@ -85,8 +83,7 @@ A command-line option wins over its variable.
 
 Start the server with `--read-only` (or `GITFORGE_MCP_READ_ONLY=true`) and it
 offers nothing that changes the forge, whatever the token allows:
-`ci_control` disappears, and `pull_request` and `repo_settings` offer only
-their read actions.
+`ci_control` disappears. `pull_request` and `repo_settings` offer only read actions. `actions_config` offers only `list`, which can still return variable values.
 See [Safety and permissions](safety.md).
 
 ## Actions source grants

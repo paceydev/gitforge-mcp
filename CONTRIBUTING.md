@@ -40,9 +40,18 @@ To test against another forge release, add a line to
 `.sha256` files.
 
 The minimum supported Rust version is in `Cargo.toml` (`rust-version`), and
-CI builds with exactly that version.
+CI pins a patch release of that Rust toolchain.
 
-Documentation-only pushes and pull requests run the documentation build and credential scans. Native builds, Rust quality checks and forge contracts run when any other tracked file changes. Release tags and manual CI runs always run the full suite. The required `gate` check verifies the expected jobs for each route.
+For pushes and pull requests with a known base, changes confined to `docs/` and root Markdown files run the documentation build and credential scans. Native builds, Rust quality checks and forge contracts run when any other tracked file changes. Release tags and manual CI runs always run the full suite. The required `gate` check verifies the expected jobs for each route.
+
+## Release documentation
+
+When bumping the package version, update the Linux installer default,
+README and installation guide (`docs/src/guide/getting-started.md`) together.
+Check the tagged installer with an explicit `GITFORGE_VERSION` and compare
+the example archive names with `scripts/release/package.py`. Check GitHub
+Releases, Homebrew and crates.io independently before describing what each
+channel ships. Run `cargo test --test docs` and `scripts/docs/build.sh`.
 
 ## Fixtures
 

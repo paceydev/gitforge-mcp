@@ -40,24 +40,22 @@ Choose scopes from this table:
 
 | Scope | Needed for |
 |---|---|
-| `read:repository` | everything read-only: repository, CI runs and logs, pull requests |
+| `read:repository` | reading the repository, CI runs and logs, and pull requests |
 | `read:user` | showing who you're signed in as, and runners registered to your own account and your other repositories' jobs |
 | `read:organization` | runners registered to an organisation that owns the repository, and its repositories' jobs |
 | `read:admin` | runners registered to the whole instance, and every repository's jobs (site administrators only) |
-| `write:repository` | opening and merging pull requests; cancelling, rerunning and dispatching CI; changing repository settings, branch protection and webhooks |
+| `write:repository` | opening and merging pull requests; cancelling, rerunning and dispatching CI; changing repository settings, branch protection, webhooks, Actions secrets and variables |
 
-Only `read:repository` is required. The others let `ci_runners` see more of
-the runners your jobs actually run on: most instances register runners for
-the whole instance, which a repository's own runner list doesn't include.
+Start with `read:repository` for routine CI reads. The extra read scopes let `ci_runners` see runners registered outside the repository.
 They also let it see the other repositories' jobs on those runners, so it
 can say whose jobs are holding them.
 
-Repository settings, webhooks and runner listing also need you to be an
+Repository settings, webhooks, runner listing and Actions configuration also require an
 **admin of the repository**. That's a role on the forge, not a token scope.
 
 ## Creating a token (GitHub)
 
-`gh auth login` is enough if you use the GitHub CLI. Otherwise create a
+The server can reuse a GitHub CLI login. The credential still needs permission for each operation. To manage permissions explicitly, create a
 fine-grained personal access token (**Settings → Developer settings →
 Personal access tokens**) for the repositories you want, with these
 repository permissions:
@@ -72,9 +70,16 @@ repository permissions:
 | *Contents*: write | merging pull requests, and deleting the branch afterwards |
 | *Pull requests*: write | opening pull requests, and merging once checks pass |
 | *Actions*: write | cancelling, rerunning and dispatching CI |
+| *Secrets*: read or write | listing repository secret names, or setting and deleting secrets |
+| *Variables*: read or write | listing repository variables and their values, or setting and deleting variables |
 | *Administration*: read | the repository's runners and settings, and its branch protection (with an admin role) |
 | *Administration*: write | changing the repository's settings and branch protection |
 | *Webhooks*: read, or write | listing webhooks and their deliveries, or changing and testing them |
+
+For [Actions configuration](../tools/actions-config.md), gitforge-mcp also
+requires repository admin access. Grant write permission for the specific
+kind you intend to change. An Actions workflow permission alone does not grant
+access to the secrets or variables API.
 
 An organisation's runners need an organisation admin, with the
 organisation permission *Self-hosted runners*: read. A classic token with

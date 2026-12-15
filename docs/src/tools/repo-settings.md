@@ -25,7 +25,7 @@ every forge shares:
 | `test_webhook` | Has the forge send a webhook a test delivery (a ping on GitHub) | admin, write |
 | `webhook_deliveries` | A webhook's recent deliveries and how the receiver answered | admin; GitHub only |
 
-`get` and `plan` read; with `--read-only` they are all that's offered.
+Read-only mode keeps `get` and `plan`, plus `webhook_deliveries` on GitHub. Manage repository Actions secrets and variables with [`actions_config`](actions-config.md).
 
 ## A change, step by step
 
