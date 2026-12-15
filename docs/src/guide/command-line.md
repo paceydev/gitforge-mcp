@@ -143,6 +143,22 @@ Manages the token kept in the OS keyring. See [Credentials](credentials.md).
 | `auth remove <host>` | Removes the stored token. |
 | `auth status` | Shows each credential source the repository's host would try, and which one answers. |
 
+## `gitforge-mcp secret`
+
+Sets a repository Actions secret from stdin, keeping the value out of command
+arguments and shell history:
+
+```sh
+gitforge-mcp secret set SIGNING_CERT --base64 < /secure/cert.p12
+```
+
+Use `--replace` to overwrite an existing secret. `--base64` encodes the
+input bytes for binary data or line ending preservation. The `actions_config`
+tool also manages repository Actions secrets and variables; use a local
+`file` or server environment variable as its source. Secret values never
+belong in MCP arguments. GitHub secrets are encrypted with its repository
+public key before sending.
+
 ## Exit codes
 
 | Code | `wait` | Every other command |

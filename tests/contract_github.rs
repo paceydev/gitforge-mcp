@@ -9,6 +9,7 @@
 //!   pushed and a pull request opened from it, refused for a moved head,
 //!   then squash-merged into the default branch (which must not require
 //!   checks) and its branch deleted.
+//! - With writes enabled, `GITFORGE_GITHUB_CONTRACT_ACTIONS=1` tests disposable secrets and variables.
 //! - `GITFORGE_GITHUB_CONTRACT_WORKFLOW`: with the writes, a workflow file
 //!   with `workflow_dispatch` to dispatch and then cancel.
 //!
@@ -249,6 +250,73 @@ async fn writes_match_github() {
                     .is_err_and(|e| e.contains("already finished")),
             "{cancel:?}"
         );
+    }
+    client.cancel().await.unwrap();
+}
+
+#[tokio::test]
+async fn actions_configuration_matches_github() {
+    let Some(target) = target() else { return };
+    if std::env::var("GITFORGE_GITHUB_CONTRACT_WRITES").as_deref() != Ok("1")
+        || std::env::var("GITFORGE_GITHUB_CONTRACT_ACTIONS").as_deref() != Ok("1")
+    {
+        return;
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let repo = format!("https://github.com/{}", target.repo);
+    common::git_checkout(dir.path(), &format!("{repo}.git"));
+    let var = gitforge_mcp::auth::default_env_var("github.com");
+    let name = format!(
+        "CONTRACT_{}",
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    );
+    let grants = json!([
+        {"repo":repo,"kind":"secrets","name":name,"env":"CONTRACT_SOURCE"},
+        {"repo":repo,"kind":"variables","name":name,"env":"CONTRACT_SOURCE"}
+    ])
+    .to_string();
+    let client = common::start(
+        dir.path(),
+        &[
+            (&var, &target.token),
+            ("GITFORGE_MCP_ACTIONS_SOURCES", &grants),
+            ("CONTRACT_SOURCE", "contract-source-value"),
+        ],
+    )
+    .await;
+    for kind in ["secrets", "variables"] {
+        let mut set = json!({"action":"set","kind":kind,"name":name,"env":"CONTRACT_SOURCE"});
+        let created = common::call(&client, "actions_config", args(set.clone())).await;
+        assert_eq!(created["operation"], "created");
+        assert!(
+            common::try_call(&client, "actions_config", args(set.clone()))
+                .await
+                .is_err()
+        );
+        set["replace"] = json!(true);
+        let updated = common::call(&client, "actions_config", args(set)).await;
+        assert_eq!(updated["operation"], "replaced");
+        let list = common::call(&client, "actions_config", args(json!({"kind":kind}))).await;
+        let item = list["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|v| v["name"] == name)
+            .unwrap();
+        if kind == "secrets" {
+            assert!(item.get("value").is_none());
+        } else {
+            assert_eq!(item["value"], "contract-source-value");
+        }
+        common::call(
+            &client,
+            "actions_config",
+            args(json!({"action":"delete","kind":kind,"name":name,"confirm_delete":true})),
+        )
+        .await;
     }
     client.cancel().await.unwrap();
 }

@@ -100,8 +100,14 @@ Open the same project in your agent and ask about its CI or pull requests. Write
 - “Is pull request 12 ready to merge? Show me its checks and reviews.”
 - “Create a pull request from this branch into develop.”
 - “Show me a plan to require one approval before merging into main.”
+- “List the repository's Actions secrets and variables.”
 
 Available actions depend on the forge, its version and your permissions. The support reference below covers the differences.
+
+Repository admins can also manage Actions secrets and variables with the
+[`actions_config` tool](docs/src/tools/actions-config.md). Secret values come
+from a preauthorized file or environment variable. Configure source grants in the server environment before using MCP to set an entry. For a
+human operator, `gitforge-mcp secret set NAME --base64 < secret-file` reads from stdin.
 
 ## Documentation
 

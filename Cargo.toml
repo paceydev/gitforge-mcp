@@ -1,6 +1,6 @@
 [package]
 name = "gitforge-mcp"
-version = "0.2.2"
+version = "0.2.3"
 edition = "2024"
 rust-version = "1.100"
 description = "An MCP server for CI, pull requests and repository settings on Gitea, Forgejo and GitHub"
@@ -33,6 +33,7 @@ anyhow = "1.0.104"
 base64 = "0.23.1"
 clap = { version = "4.6.7", features = ["derive", "env"] }
 dirs = "7.0.0"
+dryoc = { version = "2.1.1", default-features = false, features = ["std"] }
 jiff = "1.1"
 keyring = "4.2.0"
 regex = "1.13.1"
@@ -40,7 +41,7 @@ reqwest = { version = "0.13.5", default-features = false, features = ["json", "r
 rmcp = { version = "3.12.1", default-features = false, features = ["base64", "server", "transport-io", "macros"] }
 rpassword = "7.5.4"
 serde = { version = "1.0.229", features = ["derive"] }
-serde_json = { version = "1.0.154", features = ["preserve_order"] }
+serde_json = { version = "1.0.157", features = ["preserve_order"] }
 thiserror = "2.0.21"
 tokio = { version = "1.54.1", features = ["rt-multi-thread", "macros", "io-std", "process", "sync", "time"] }
 tokio-util = "0.7.20"

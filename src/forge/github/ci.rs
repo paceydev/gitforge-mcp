@@ -37,8 +37,6 @@ const MAX_LOG_BYTES: usize = 4 * 1024 * 1024;
 const MIN_TAIL_LOG_BYTES: usize = 64 * 1024;
 /// GitHub's largest page.
 const PAGE_SIZE: usize = 100;
-/// Pages of jobs read for one run: a big matrix has hundreds.
-const JOB_PAGES: u32 = 10;
 /// Pages of commit statuses, and of check runs, read for one commit.
 const STATUS_PAGES: u32 = 5;
 /// Runs looked at, per state, for jobs waiting for a runner.
@@ -171,8 +169,7 @@ impl Github {
     /// The latest attempt of each job of run `id`.
     async fn raw_jobs(&self, repo: &RepoRef, id: u64) -> Result<Vec<ActionsJob>, ApiError> {
         self.http
-            .paged(
-                JOB_PAGES,
+            .complete_pages(
                 PAGE_SIZE,
                 |page| {
                     self.repo_api(
@@ -182,7 +179,8 @@ impl Github {
                         ),
                     )
                 },
-                |list: ActionsJobList| list.jobs.unwrap_or_default(),
+                |list: ActionsJobList| (list.jobs.unwrap_or_default(), list.total_count),
+                |job| job.id,
             )
             .await
     }

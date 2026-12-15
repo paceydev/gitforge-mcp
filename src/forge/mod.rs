@@ -29,6 +29,12 @@ use crate::version::ForgeKind;
 pub trait Forge: Send + Sync {
     fn server(&self) -> &ServerInfo;
 
+    fn actions_config(
+        &self,
+        repo: &RepoRef,
+        entry: crate::actions_config::EntryRequest<'_>,
+    ) -> impl Future<Output = Result<serde_json::Value, ApiError>> + Send;
+
     /// The account the credential belongs to.
     fn whoami(&self) -> impl Future<Output = Result<User, ApiError>> + Send;
 
@@ -257,6 +263,14 @@ impl Forge for AnyForge {
             AnyForge::Gitea(f) => f.server(),
             AnyForge::Github(f) => f.server(),
         }
+    }
+
+    async fn actions_config(
+        &self,
+        repo: &RepoRef,
+        entry: crate::actions_config::EntryRequest<'_>,
+    ) -> Result<serde_json::Value, ApiError> {
+        delegate!(self, f => f.actions_config(repo, entry))
     }
 
     async fn whoami(&self) -> Result<User, ApiError> {
