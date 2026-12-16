@@ -432,6 +432,13 @@ pub fn progress(runs: &[Run]) -> String {
         (!picked.is_empty()).then(|| format!("{label}: {}", listed(&picked)))
     };
     parts.extend(named("failed", &failed_at, &State::is_failed));
+    let warnings: Vec<_> = jobs.iter().flat_map(|job| failed_steps(job)).collect();
+    if !warnings.is_empty() {
+        parts.push(format!(
+            "failed steps in running jobs: {}",
+            listed(&warnings)
+        ));
+    }
     parts.extend(named("running", &running_at, &|s| s == State::Running));
     parts.extend(named("waiting", &|j: &Job| j.name.clone(), &|s| {
         matches!(s, State::Waiting | State::Blocked | State::Unknown)
@@ -458,8 +465,22 @@ fn running_at(job: &Job) -> String {
     }
 }
 
+/// A failed step can be advisory, or followed by cleanup. Keep it separate
+/// from the job verdict until the forge settles the job.
+pub(crate) fn failed_steps(job: &Job) -> impl Iterator<Item = String> + '_ {
+    job.steps
+        .iter()
+        .enumerate()
+        .filter(|(_, step)| job.state == State::Running && step.state == State::Failure)
+        .map(|(i, step)| format!("{} at step {}: {}", job.name, i + 1, step.name))
+}
+
 /// A failed job and the step that failed.
-fn failed_at(job: &Job) -> String {
+pub(crate) fn failed_at(job: &Job) -> String {
+    // Gitea 1.25 copies the job conclusion onto every step.
+    if job.steps.len() > 1 && job.steps.iter().all(|s| s.state == job.state) {
+        return job.name.clone();
+    }
     match job.steps.iter().position(|s| s.state.is_failed()) {
         Some(i) => format!("{} (at step {}: {})", job.name, i + 1, job.steps[i].name),
         None => job.name.clone(),

@@ -353,7 +353,8 @@ async fn cli_wait_exits_by_verdict() {
     let (code, _, stderr) = cli_wait(dir.path(), &forge, &[]).await;
     assert_eq!(code, 1, "{stderr}");
     assert!(
-        stderr.contains("failed: build (at step 2: Compile)"),
+        stderr.contains("FAILED build (at step 2: Compile) (see ci_logs)")
+            && stderr.contains("failed: build (at step 2: Compile)"),
         "{stderr}"
     );
 }
@@ -373,6 +374,60 @@ async fn cli_usage_errors_exit_64_not_wait_codes() {
         let stderr = String::from_utf8_lossy(&out.stderr);
         assert_eq!(out.status.code(), Some(expected), "{args:?}: {stderr}");
     }
+}
+
+#[tokio::test]
+async fn wait_returns_and_logs_are_readable_while_a_sibling_runs() {
+    let dir = tempfile::tempdir().unwrap();
+    let sha = one_commit(dir.path());
+    let mut failed = finished_job("failure");
+    failed["steps"][0]["conclusion"] = json!("failure");
+    let jobs = json!([failed, {"id":6,"name":"test","status":"in_progress"}]);
+    let forge = gitea_with_run(dir.path(), &sha, "in_progress", None, jobs).await;
+    let var = token_env(&forge);
+    let client = common::start(dir.path(), &[(var.as_str(), TOKEN)]).await;
+    let waited = common::call(&client, "ci_wait", Default::default()).await;
+    assert_eq!(waited["verdict"], "failing", "{waited}");
+    assert_eq!(waited["polls"], 1);
+    assert!(!waited["progress"].as_str().unwrap().contains("at step 1"));
+    Mock::given(method("GET"))
+        .and(path("/api/v1/repos/acme/widgets/actions/jobs/5/logs"))
+        .respond_with(ResponseTemplate::new(200).set_body_string("compile error"))
+        .expect(1)
+        .mount(&forge)
+        .await;
+    let logs = common::call(&client, "ci_logs", Default::default()).await;
+    assert!(logs["jobs"].to_string().contains("compile error"), "{logs}");
+    client.cancel().await.unwrap();
+}
+
+#[tokio::test]
+async fn wait_warns_once_while_cleanup_runs_without_deciding_the_job() {
+    let dir = tempfile::tempdir().unwrap();
+    let sha = one_commit(dir.path());
+    let jobs = json!([{
+        "id": 5, "name": "test", "status": "in_progress",
+        "steps": [
+            {"name": "Check", "status": "completed", "conclusion": "failure"},
+            {"name": "Cleanup", "status": "in_progress"}
+        ]
+    }]);
+    let forge = gitea_with_run(dir.path(), &sha, "in_progress", None, jobs).await;
+    let (code, stdout, stderr) = cli_wait(dir.path(), &forge, &["--timeout", "1"]).await;
+    assert_eq!(code, 2, "{stderr}");
+    assert_eq!(
+        stderr.matches("FAILED STEP test at step 1: Check").count(),
+        1,
+        "{stderr}"
+    );
+    let result: serde_json::Value = serde_json::from_str(&stdout).unwrap();
+    assert_eq!(result["verdict"], "pending");
+    assert!(
+        result["progress"]
+            .as_str()
+            .unwrap()
+            .contains("test at step 1: Check")
+    );
 }
 
 #[tokio::test]

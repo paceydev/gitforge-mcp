@@ -1882,9 +1882,38 @@ pub async fn ci_wait(
     let mut runs = first.runs;
     let mut polls = 1;
     let mut histories = Histories::new();
+    let mut reported = std::collections::HashSet::new();
     let (verdict, timed_out) = loop {
         let verdict = ci::verdict(&runs);
         let waited = started.elapsed().as_secs();
+        // Report even the first and last snapshots, before fail-fast returns.
+        if let Some(report) = progress {
+            // A rerun can reuse job IDs after the failure clears.
+            let previous = std::mem::take(&mut reported);
+            for run in &runs {
+                for job in &run.jobs {
+                    let failures = ci::failed_steps(job)
+                        .map(|step| format!("FAILED STEP {step} (job still running)"))
+                        .chain(
+                            (job.state == ci::State::Failure)
+                                .then(|| format!("FAILED {} (see ci_logs)", ci::failed_at(job))),
+                        );
+                    for message in failures {
+                        let key = (
+                            run.id,
+                            run.attempt,
+                            job.job_id,
+                            job.task_id,
+                            message.clone(),
+                        );
+                        if !previous.contains(&key) {
+                            report(waited, format!("{message} [run {}]", run.number)).await;
+                        }
+                        reported.insert(key);
+                    }
+                }
+            }
+        }
         let finished = matches!(
             verdict,
             Verdict::Success | Verdict::Failure | Verdict::NothingRan
