@@ -44,6 +44,9 @@ class Packaging(unittest.TestCase):
             documents = winget.manifests("0.2.1", installers)
             out = winget.write_manifests(root / "out", "0.2.1", documents)
             self.assertNotIn("Scope:", (out / (winget.IDENTIFIER + ".installer.yaml")).read_text())
+            for path in out.glob("*.yaml"):
+                self.assertIn(".1.28.0.schema.json", path.read_text())
+                self.assertIn('ManifestVersion: "1.28.0"', path.read_text())
             before = {p.name: p.read_bytes() for p in out.iterdir()}
             winget.write_manifests(root / "out", "0.2.1", documents)
             self.assertEqual(before, {p.name: p.read_bytes() for p in out.iterdir()})

@@ -6,7 +6,7 @@ It works with the Git checkout you open in your agent, detects the forge and its
 
 ## Installation
 
-**Version 0.2.3** is available from Homebrew and GitHub Releases. On macOS or Linux, install with [Homebrew](https://brew.sh):
+**Version 0.2.4** is available from Homebrew and GitHub Releases. On macOS or Linux, install with [Homebrew](https://brew.sh):
 
 ```sh
 brew install paceydev/tap/gitforge-mcp
@@ -23,12 +23,12 @@ Download a binary for macOS, Linux or Windows from the [latest release](https://
 | Linux | Use the installer below, or extract a release archive. The binaries require glibc 2.35 or later. |
 
 ```sh
-curl --proto '=https' --tlsv1.2 -fsSL https://raw.githubusercontent.com/paceydev/gitforge-mcp/v0.2.3/install.sh | GITFORGE_VERSION=0.2.3 sh
+curl --proto '=https' --tlsv1.2 -fsSL https://raw.githubusercontent.com/paceydev/gitforge-mcp/v0.2.4/install.sh | GITFORGE_VERSION=0.2.4 sh
 ```
 
-The Linux installer verifies the archive checksum and installs into `~/.local/bin`. Keep the version override when using the tagged installer. See [installation and verification](docs/src/guide/getting-started.md) for checksums, attestations and platform security prompts.
+The Linux installer verifies the archive checksum and installs into `~/.local/bin`. See [installation and verification](docs/src/guide/getting-started.md) for checksums, attestations and platform security prompts.
 
-To build 0.2.3 with Rust 1.100 or later, run this from the [release source](https://github.com/paceydev/gitforge-mcp/tree/v0.2.3):
+To build 0.2.4 with Rust 1.100 or later, run this from the [release source](https://github.com/paceydev/gitforge-mcp/tree/v0.2.4):
 
 ```sh
 cargo install --locked --path .

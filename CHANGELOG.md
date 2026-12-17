@@ -6,9 +6,18 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.2.4] - 2026-12-18
+
+### Changed
+
+- Update Serde and its companion crates to 1.0.230 and pin-project-lite to 0.2.19 to replace yanked versions.
+- Generate WinGet 1.28.0 manifests and validate native Windows x64 and ARM64 installations before catalog submission.
+
+### Fixed
+
 - Report failed steps in running jobs and announce job failures separately in `gitforge-mcp wait` and `ci_wait`.
 
-- Correct the Linux installer default and refresh installation, Actions configuration and CI guidance for 0.2.3.
+- Correct the Linux installer default and refresh installation, Actions configuration and CI guidance.
 
 ## [0.2.3] - 2026-12-15
 
