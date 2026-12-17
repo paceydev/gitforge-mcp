@@ -73,7 +73,7 @@ try {
 } finally {
     try {
         if ($Installed) {
-            winget uninstall --id $PackageId --exact --scope user --disable-interactivity --accept-source-agreements
+            winget uninstall --manifest $ManifestDirectory --disable-interactivity --accept-source-agreements
             if ($LASTEXITCODE -ne 0) { throw 'WinGet uninstall failed.' }
             if (Get-Command gitforge-mcp.exe -ErrorAction SilentlyContinue) { throw 'Command still on PATH after uninstall.' }
             Write-Host 'Verified uninstall.'
