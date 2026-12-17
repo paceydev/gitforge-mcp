@@ -129,6 +129,10 @@ prints a progress line to stderr, such as:
 [  93s] 15 of 50 jobs finished (11 success, 4 skipped); running: unit tests (step 3 of 4: Run unit tests); waiting: deploy and 3 more
 ```
 
+Watch stderr for `FAILED STEP` while a job is still running and `FAILED`
+when a job fails. A step warning alone does not stop the wait. The forge
+must report individual step results for this warning to appear.
+
 When it ends it prints the `ci_wait` result as JSON on stdout.
 
 ## `gitforge-mcp auth`

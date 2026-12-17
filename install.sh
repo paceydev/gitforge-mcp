@@ -3,7 +3,7 @@
 set -eu
 
 repository=https://github.com/paceydev/gitforge-mcp
-version=${GITFORGE_VERSION:-0.2.3}
+version=${GITFORGE_VERSION:-0.2.4}
 install_dir=${GITFORGE_INSTALL_DIR:-"$HOME/.local/bin"}
 case "$version" in
   ''|*[!0-9A-Za-z.+-]*) echo 'Invalid GITFORGE_VERSION' >&2; exit 1 ;;

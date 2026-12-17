@@ -18,6 +18,16 @@ or after `timeout_seconds` (default 300, at most 1800) with where things
 stand. If no run appears within 90 seconds, it says so instead of waiting out
 the whole timeout. Use it instead of asking for `ci_status` in a loop.
 
+On the first poll that sees a failed step in a running job, progress reports
+`FAILED STEP` with the job, step number and name. A workflow can tolerate
+a failed step, so this warning leaves the verdict and `fail_fast` unchanged.
+Gitea 28.3.0 reports individual step states. Gitea 1.25.5 copies the job
+state to every step, so it cannot give this early warning.
+
+When a job fails, progress reports `FAILED` even on the last poll.
+Use [`ci_logs`](ci-logs.md) for the finished job while other jobs run.
+With `fail_fast=false`, the wait continues and reports later failures too.
+
 An MCP tool call holds up the agent's conversation until it returns, so a
 long wait blocks the agent. There are two ways round that:
 
