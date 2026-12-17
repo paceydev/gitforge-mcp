@@ -7,11 +7,6 @@ on:
         description: Published version without the v prefix
         required: true
         type: string
-  push:
-    branches: [feat/winget-package]
-    paths:
-      - .github/workflows/winget.yml
-      - scripts/release/*winget*
 
 permissions:
   contents: read
@@ -29,7 +24,7 @@ jobs:
       - name: Verify release and generate manifests
         env:
           GH_TOKEN: ${{ github.token }}
-          VERSION: ${{ inputs.version || '0.2.3' }}
+          VERSION: ${{ inputs.version }}
         run: |
           [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 1
           gh release download "v$VERSION" --dir target/release-assets --pattern '*-pc-windows-msvc.zip' --pattern SHA256SUMS
@@ -87,7 +82,7 @@ jobs:
         shell: pwsh
         run: |
           if ([Runtime.InteropServices.RuntimeInformation]::OSArchitecture -ne '${{ matrix.arch }}') { throw 'Unexpected host architecture' }
-          if ([version]((winget --version).TrimStart('v')) -lt [version]'1.12') { throw 'WinGet upgrade failed' }
+          if ([version]((winget --version).TrimStart('v')) -lt [version]'1.28') { throw 'WinGet upgrade failed' }
           winget --info
           winget settings --enable LocalManifestFiles
       - name: Validate, install, test and uninstall

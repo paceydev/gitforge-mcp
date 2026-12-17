@@ -12,7 +12,7 @@ import zipfile
 
 IDENTIFIER = "paceydev.gitforge-mcp"
 REPOSITORY = "paceydev/gitforge-mcp"
-SCHEMA_VERSION = "1.12.0"
+SCHEMA_VERSION = "1.28.0"
 TARGETS = (("x64", "x86_64", 0x8664), ("arm64", "aarch64", 0xAA64))
 
 
