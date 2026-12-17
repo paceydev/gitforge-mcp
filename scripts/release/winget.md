@@ -8,26 +8,21 @@ archives; publisher signing can be added to those binaries later.
 
 ## Current status
 
-Target version: **0.2.1**, including `gitforge-mcp init`. The source package is
-on crates.io, but GitHub currently hosts only 0.2.0 native archives. Do not
-submit a 0.2.1 manifest until the matching public Windows archives, checksums
-and build attestations exist. Do not substitute old binaries or placeholder
-hashes. The 0.2.1 source release was published from commit `31b0470`; keep its
-native release aligned with that source.
-
-No WinGet manifest or pull request has been submitted. The generator can be
-exercised against 0.2.0 as a local validation fixture, but that is not the
-selected release for submission. Generated manifests live under ignored
-`target/`, outside the crates.io source package.
+The local validation candidate is **0.2.3**. Both published Windows ZIPs
+passed checksum, layout, architecture and release attestation checks.
+All three generated manifests passed the WinGet 1.12.0 JSON schemas from
+winget-cli revision `d9acda871de78385492753450218694d54cd1078`.
+Native x64 and ARM64 installation checks and maintainer review are pending.
+No manifest has been submitted. Generated files stay under ignored `target/`.
 
 ## Generate after native publication
 
 Download the two Windows ZIPs and SHA256SUMS from the same release:
 
 ```sh
-gh release download v0.2.1 --repo paceydev/gitforge-mcp --dir target/winget-release-0.2.1 \
+gh release download v0.2.3 --repo paceydev/gitforge-mcp --dir target/winget-release-0.2.3 \
   --pattern '*-pc-windows-msvc.zip' --pattern SHA256SUMS
-python3 scripts/release/winget.py 0.2.1 target/winget-release-0.2.1
+python3 scripts/release/winget.py 0.2.3 target/winget-release-0.2.3
 ```
 
 The generator requires the GitHub CLI. Before writing the three YAML files,
@@ -39,7 +34,7 @@ different manifests. It never downloads, installs, forks or submits anything.
 The output folder is:
 
 ```text
-target/winget/manifests/p/paceydev/gitforge-mcp/0.2.1/
+target/winget/manifests/p/paceydev/gitforge-mcp/0.2.3/
 ```
 
 Local generator regression checks:
@@ -48,7 +43,19 @@ Local generator regression checks:
 python3 -m unittest discover -s scripts/release -p 'test_winget.py'
 ```
 
+## GitHub Actions validation
+
+Run **WinGet validation** manually with a published version such as `0.2.3`
+once the workflow is on the default branch. Pushes changing WinGet files
+on `feat/winget-package` also validate 0.2.3. Both Windows jobs use the
+same verified manifest artifact. Each checks the installed PE architecture
+against the native OS and verifies removal of the command after uninstall.
+The workflow has read-only repository permissions and never submits a package.
+
 ## Native Windows checks
+
+If using the validation ZIP, extract it and run the commands below from
+the extracted root. WinGet downloads the published binaries during installation.
 
 Use a clean disposable Windows environment, with WinGet 1.12 or later.
 Microsoft also provides a [Windows Sandbox test helper](https://learn.microsoft.com/en-us/windows/package-manager/package/repository#step-2-test-your-manifest-with-windows-sandbox).
@@ -56,7 +63,7 @@ Microsoft also provides a [Windows Sandbox test helper](https://learn.microsoft.
 Validate the generated manifest set:
 
 ```powershell
-.\scripts\release\test-winget.ps1 -ManifestDirectory .\target\winget\manifests\p\paceydev\gitforge-mcp\0.2.1
+.\scripts\release\test-winget.ps1 -ManifestDirectory .\target\winget\manifests\p\paceydev\gitforge-mcp\0.2.3
 ```
 
 Local manifest installation must be enabled in the disposable test environment.
@@ -69,7 +76,7 @@ winget settings --enable LocalManifestFiles
 Then run the install test from a regular user terminal:
 
 ```powershell
-.\scripts\release\test-winget.ps1 -ManifestDirectory .\target\winget\manifests\p\paceydev\gitforge-mcp\0.2.1 -Install
+.\scripts\release\test-winget.ps1 -ManifestDirectory .\target\winget\manifests\p\paceydev\gitforge-mcp\0.2.3 -Install
 ```
 
 With `-Install`, the script refuses a pre-existing gitforge-mcp on PATH,
@@ -84,7 +91,7 @@ Mac is useful but does not replace these installation checks.
 
 After native checks pass, copy the three files into a fork of
 [`microsoft/winget-pkgs`](https://github.com/microsoft/winget-pkgs), under
-`manifests/p/paceydev/gitforge-mcp/0.2.1/`. Review the commit message with the
+`manifests/p/paceydev/gitforge-mcp/0.2.3/`. Review the commit message with the
 maintainer before pushing or opening the submission pull request. Microsoft
 performs its own validation and review; availability in the WinGet catalog
 must be confirmed after acceptance.

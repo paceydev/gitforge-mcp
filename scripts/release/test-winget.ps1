@@ -26,6 +26,18 @@ try {
     $Installed = $true
     $env:Path = [Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' + [Environment]::GetEnvironmentVariable('Path', 'User')
     $Executable = (Get-Command gitforge-mcp.exe -ErrorAction Stop).Source
+    # Windows on ARM can run x64 programs, so check the installed PE itself.
+    $Native = [Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString()
+    $Machine = @{ X64 = 0x8664; Arm64 = 0xAA64 }[$Native]
+    $Reader = [IO.BinaryReader]::new([IO.File]::OpenRead($Executable))
+    try {
+        $Reader.BaseStream.Position = 0x3C
+        $Reader.BaseStream.Position = $Reader.ReadInt32()
+        if ($Reader.ReadUInt32() -ne 0x4550 -or $Reader.ReadUInt16() -ne $Machine) {
+            throw "Expected a native $Native executable."
+        }
+    } finally { $Reader.Dispose() }
+    Write-Host "Verified native $Native executable."
     $Reported = (& $Executable --version).Trim()
     if ($LASTEXITCODE -ne 0 -or $Reported -ne "gitforge-mcp $Version") { throw "Unexpected installed version: $Reported" }
     $InitHelp = (& $Executable init --help) -join "`n"
@@ -63,6 +75,8 @@ try {
         if ($Installed) {
             winget uninstall --id $PackageId --exact --scope user --disable-interactivity --accept-source-agreements
             if ($LASTEXITCODE -ne 0) { throw 'WinGet uninstall failed.' }
+            if (Get-Command gitforge-mcp.exe -ErrorAction SilentlyContinue) { throw 'Command still on PATH after uninstall.' }
+            Write-Host 'Verified uninstall.'
         }
     } finally {
         $env:Path = $OriginalPath
