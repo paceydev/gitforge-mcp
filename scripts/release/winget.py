@@ -103,7 +103,7 @@ def manifests(version, installers):
     return {
         IDENTIFIER + ".yaml": dict(common, DefaultLocale="en-US", ManifestType="version", ManifestVersion=SCHEMA_VERSION),
         IDENTIFIER + ".installer.yaml": dict(
-            common, InstallerType="zip", NestedInstallerType="portable", Scope="user",
+            common, InstallerType="zip", NestedInstallerType="portable",
             UpgradeBehavior="uninstallPrevious", Commands=["gitforge-mcp"],
             Dependencies={"PackageDependencies": [{"PackageIdentifier": "Git.Git"}]}, Installers=installers,
             ManifestType="installer", ManifestVersion=SCHEMA_VERSION,

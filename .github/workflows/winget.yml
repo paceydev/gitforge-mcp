@@ -61,14 +61,33 @@ jobs:
           name: winget-manifests
           path: target/manifests
       - name: Prepare WinGet on the disposable runner
+        shell: powershell
+        run: |
+          $arch = '${{ matrix.arch }}'
+          if ($env:PROCESSOR_ARCHITECTURE -ne $(if ($arch -eq 'X64') { 'AMD64' } else { 'ARM64' })) {
+            throw 'Unexpected host architecture'
+          }
+          $base = 'https://github.com/microsoft/winget-cli/releases/download/v1.30.320'
+          $bundle = 'Microsoft.DesktopAppInstaller_8wekyb3d8bbwe.msixbundle'
+          $deps = 'DesktopAppInstaller_Dependencies.zip'
+          $assets = @{
+            $bundle = 'b2e5161a4e767b18965712a709ddb1b9c01e277a315deb0e125637fa2e627a3c'
+            $deps = '30201a7a84d2204ec2f22729794f86f726cde5c6f33437d1e54a2bc113b500a0'
+          }
+          Set-Location $env:RUNNER_TEMP
+          foreach ($file in $assets.Keys) {
+            curl.exe -fsSL --retry 3 "$base/$file" -o $file
+            if ($LASTEXITCODE -ne 0 -or (Get-FileHash $file).Hash -ne $assets[$file]) { throw "Invalid $file" }
+          }
+          Expand-Archive $deps -DestinationPath dependencies
+          $packages = @(Get-ChildItem "dependencies/$arch" -File -Recurse -Include *.appx,*.msix)
+          if (!$packages) { throw "Missing dependencies for $arch" }
+          Add-AppxPackage -Path $bundle -DependencyPath $packages.FullName -ForceApplicationShutdown
+      - name: Enable local manifest tests
         shell: pwsh
         run: |
           if ([Runtime.InteropServices.RuntimeInformation]::OSArchitecture -ne '${{ matrix.arch }}') { throw 'Unexpected host architecture' }
-          if (!(Get-Command winget.exe -ErrorAction SilentlyContinue) -or
-              [version]((winget --version).TrimStart('v').Split('-')[0]) -lt [version]'1.12') {
-            Install-Module Microsoft.WinGet.Client -Scope CurrentUser -Repository PSGallery -Force
-            Repair-WinGetPackageManager -AllUsers
-          }
+          if ([version]((winget --version).TrimStart('v')) -lt [version]'1.12') { throw 'WinGet upgrade failed' }
           winget --info
           winget settings --enable LocalManifestFiles
       - name: Validate, install, test and uninstall
