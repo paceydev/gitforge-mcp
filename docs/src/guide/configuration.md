@@ -90,5 +90,4 @@ See [Safety and permissions](safety.md).
 
 `GITFORGE_MCP_ACTIONS_SOURCES` is an optional JSON array in the server
 environment. It authorizes individual file or environment sources for
-specific repositories and Actions entries. Without it MCP cannot set
-any secrets or variables. See [source grants](../tools/actions-config.md#authorize-a-source).
+specific repositories and Actions entries. Without it MCP can set only public variables using inline `value`. See [source grants](../tools/actions-config.md#authorize-a-source).

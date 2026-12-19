@@ -47,7 +47,7 @@ jobs:
       - name: Verify archive set and generate checksums
         run: |
           python3 - <<'PY'
-          import hashlib, pathlib, re
+          import hashlib, pathlib, re, tarfile, zipfile
           version = re.search(r'^version = "([^"]+)"', pathlib.Path('Cargo.toml').read_text(), re.M).group(1)
           targets = {
               'aarch64-apple-darwin': 'zip',
@@ -61,6 +61,17 @@ jobs:
           archives = sorted(pathlib.Path('dist').iterdir())
           if {p.name for p in archives} != expected:
               raise SystemExit('Release must contain exactly the six tested native archives')
+          digest = pathlib.Path('scripts/release/notices.sha256').read_text().strip()
+          for archive in archives:
+              member = archive.name.split('.tar.gz')[0].removesuffix('.zip') + '/THIRD-PARTY-NOTICES.txt'
+              if archive.suffix == '.zip':
+                  with zipfile.ZipFile(archive) as bundle:
+                      data = bundle.read(member)
+              else:
+                  with tarfile.open(archive) as bundle:
+                      data = bundle.extractfile(member).read()
+              if hashlib.sha256(data).hexdigest() != digest:
+                  raise SystemExit('Unexpected notices in ' + archive.name)
           sums = ''.join(hashlib.sha256(p.read_bytes()).hexdigest() + '  ' + p.name + '\n' for p in archives)
           pathlib.Path('dist/SHA256SUMS').write_text(sums)
           PY

@@ -4,16 +4,22 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: Published version without the v prefix
+        description: Package version without the v prefix
         required: true
         type: string
 
+      ci_run:
+        description: Optional push CI run ID for a pre-release install test on this exact commit
+        type: string
+
 permissions:
+  actions: read
   contents: read
   attestations: read
 
 jobs:
   manifests:
+    if: inputs.ci_run == ''
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -37,6 +43,7 @@ jobs:
 
   validate:
     needs: manifests
+    if: always() && !cancelled() && (needs.manifests.result == 'success' || inputs.ci_run != '')
     timeout-minutes: 15
     strategy:
       fail-fast: false
@@ -51,7 +58,26 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
+      - name: Fetch only the selected commit's Windows CI builds
+        if: inputs.ci_run != ''
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ inputs.ci_run }}
+        run: |
+          [[ "$RUN_ID" =~ ^[0-9]+$ ]] || exit 1
+          source=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID" --jq '[.event,.path,.head_sha] | join(" ")')
+          [[ "$source" == "push .github/workflows/ci.yml $GITHUB_SHA" ]] || exit 1
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        if: inputs.ci_run != ''
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.ci_run }}
+          pattern: binary-*-pc-windows-msvc
+          merge-multiple: true
+          path: target/staged-zips
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        if: inputs.ci_run == ''
         with:
           name: winget-manifests
           path: target/manifests
@@ -85,7 +111,14 @@ jobs:
           if ([version]((winget --version).TrimStart('v')) -lt [version]'1.28') { throw 'WinGet upgrade failed' }
           winget --info
           winget settings --enable LocalManifestFiles
+      - name: Test staged ZIPs with temporary loopback manifests
+        if: inputs.ci_run != ''
+        env:
+          VERSION: ${{ inputs.version }}
+        shell: pwsh
+        run: python scripts/release/test-staged-winget.py "$env:VERSION"
       - name: Validate, install, test and uninstall
+        if: inputs.ci_run == ''
         shell: pwsh
         run: |
           $files = @(Get-ChildItem target/manifests -Recurse -Filter '*.installer.yaml')

@@ -4,7 +4,7 @@ What ships today, what is under consideration and where the current limits are.
 
 ## Available now
 
-[Homebrew and GitHub Releases](../guide/getting-started.md) provide 0.2.4 with
+[Homebrew and GitHub Releases](../guide/getting-started.md) provide 0.2.5 with
 guided setup for Claude Code and Codex. This release reports failed steps while jobs are running. It supports [Actions secrets
 and variables](../tools/actions-config.md) and checks every job page before
 reporting a CI verdict. The crates.io package remains at 0.2.1.

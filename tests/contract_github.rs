@@ -287,12 +287,28 @@ async fn actions_configuration_matches_github() {
         ],
     )
     .await;
+    let refused = common::try_call(
+        &client,
+        "actions_config",
+        args(json!({"action":"set","kind":"secrets","name":name,"value":"inline-input"})),
+    )
+    .await
+    .unwrap_err();
+    assert!(
+        refused.contains("transcripts") && !refused.contains("inline-input"),
+        "{refused}"
+    );
     for kind in ["secrets", "variables"] {
         let mut set = json!({"action":"set","kind":kind,"name":name,"env":"CONTRACT_SOURCE"});
-        let created = common::call(&client, "actions_config", args(set.clone())).await;
+        let create = if kind == "variables" {
+            json!({"action":"set","kind":kind,"name":name,"value":"on"})
+        } else {
+            set.clone()
+        };
+        let created = common::call(&client, "actions_config", args(create.clone())).await;
         assert_eq!(created["operation"], "created");
         assert!(
-            common::try_call(&client, "actions_config", args(set.clone()))
+            common::try_call(&client, "actions_config", args(create))
                 .await
                 .is_err()
         );

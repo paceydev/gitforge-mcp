@@ -12,7 +12,7 @@ import zipfile
 import winget
 
 
-def release(root, version="0.2.1", wrong_machine=False):
+def release(root, version="0.2.1", wrong_machine=False, notices=None):
     sums = []
     for _, target, machine in winget.TARGETS:
         stem = f"gitforge-mcp-{version}-{target}-pc-windows-msvc"
@@ -24,6 +24,8 @@ def release(root, version="0.2.1", wrong_machine=False):
         struct.pack_into("<H", exe, 68, 0x8664 if wrong_machine else machine)
         with zipfile.ZipFile(path, "w") as archive:
             archive.writestr(stem + "/gitforge-mcp.exe", exe)
+            if notices is not None:
+                archive.writestr(stem + "/THIRD-PARTY-NOTICES.txt", notices)
             for name in ("LICENSE-MIT", "LICENSE-APACHE", "README.md"):
                 archive.writestr(stem + "/" + name, "example fixture")
         sums.append(hashlib.sha256(path.read_bytes()).hexdigest() + "  " + path.name)
@@ -31,6 +33,20 @@ def release(root, version="0.2.1", wrong_machine=False):
 
 
 class Packaging(unittest.TestCase):
+    def test_notice_required_for_new_archives(self):
+        with tempfile.TemporaryDirectory() as name:
+            root = Path(name)
+            release(root, "0.2.5")
+            with self.assertRaisesRegex(ValueError, "layout"):
+                winget.inspect_archives("0.2.5", root)
+            release(root, "0.2.5", notices=b"stale")
+            with self.assertRaisesRegex(ValueError, "Unreviewed"):
+                winget.inspect_archives("0.2.5", root)
+            with mock.patch.object(winget.notices, "DIGEST") as digest:
+                digest.read_text.return_value = hashlib.sha256(b"stale").hexdigest()
+                installers, _ = winget.inspect_archives("0.2.5", root)
+                self.assertEqual(len(installers), 2)
+
     def test_both_architectures_and_layout_are_encoded(self):
         with tempfile.TemporaryDirectory() as name:
             root = Path(name)

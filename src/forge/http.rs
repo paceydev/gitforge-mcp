@@ -512,6 +512,21 @@ impl Http {
         }
     }
 
+    /// Public variables can surface the forge's validation message. As for
+    /// secrets, send only once and never follow a redirect.
+    pub(crate) async fn write_variable(
+        &self,
+        method: Method,
+        url: &str,
+        body: &serde_json::Value,
+    ) -> Result<(), ApiError> {
+        let response = self
+            .send_unchecked(self.no_redirect(), method, url, |req| req.json(body))
+            .await?;
+        self.check(url, response).await?;
+        Ok(())
+    }
+
     /// Never forward a sensitive body through a redirect or expose a
     /// server's echoed payload in an error. Do not retry even on timeout.
     pub(crate) async fn actions_request(

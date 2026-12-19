@@ -49,7 +49,7 @@ covered by contract tests against each forge version in the test matrix.
 |---|---|
 | `pull_request` `create`, `merge` | write access to the repository |
 | `pull_request` `merge_when_ready`, `cancel_auto_merge` | write access, and the forge's auto-merge (on GitHub, the repository must allow it) |
-| `actions_config` `set`, `delete` | repository admin, Actions enabled and token permission for the entry type. MCP `set` needs a source grant. Deletion needs `confirm_delete=true`. |
+| `actions_config` `set`, `delete` | repository admin, Actions enabled and token permission for the entry type. File and environment sources require grants. Inline `value` is public and only allowed for variables. Deletion needs `confirm_delete=true`. |
 | `repo_settings` `apply`, `revert`, `test_webhook` | repository admin and permission to change the relevant settings |
 | `ci_control` `cancel`, `rerun`, `rerun_failed`, `dispatch` | write access, and a forge version with that API (see [`ci_control`](../tools/ci-control.md)) |
 

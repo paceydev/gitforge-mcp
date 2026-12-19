@@ -40,6 +40,12 @@ try {
     Write-Host "Verified native $Native executable."
     $Reported = (& $Executable --version).Trim()
     if ($LASTEXITCODE -ne 0 -or $Reported -ne "gitforge-mcp $Version") { throw "Unexpected installed version: $Reported" }
+    if ([version]$Version -ge [version]'0.2.5') {
+        $Notices = (& $Executable --licenses) -join "`n"
+        if ($LASTEXITCODE -ne 0 -or !$Notices.Contains('Copyright (c) Tokio Contributors') -or !$Notices.Contains('AWS Libcrypto')) {
+            throw 'Missing installed third-party notices.'
+        }
+    }
     $InitHelp = (& $Executable init --help) -join "`n"
     if ($LASTEXITCODE -ne 0 -or $InitHelp -notmatch '--dry-run' -or $InitHelp -notmatch '--client') { throw 'Guided init command is missing.' }
     New-Item -ItemType Directory -Path $Temporary | Out-Null
