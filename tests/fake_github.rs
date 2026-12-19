@@ -1123,3 +1123,72 @@ async fn actions_secrets_use_only_granted_sources_and_cli_stdin() {
         assert_eq!(message, expected.as_bytes());
     }
 }
+
+#[tokio::test]
+async fn inline_variables_need_no_grant_and_preserve_forge_validation() {
+    use wiremock::matchers::body_json;
+    let dir = tempfile::tempdir().unwrap();
+    let (forge, _) = fake_github(dir.path(), true).await;
+    let url = format!("{REPO}/actions/variables");
+    get(
+        &forge,
+        &url,
+        json!({"total_count":1,"variables":[{"name":"EXISTING","value":"off"}]}),
+    )
+    .await;
+    for (verb, endpoint, name, status) in [
+        ("POST", url.clone(), "NEW", 201),
+        ("PATCH", format!("{url}/EXISTING"), "EXISTING", 204),
+        ("POST", url.clone(), "INVALID", 422),
+    ] {
+        Mock::given(method(verb))
+            .and(path(endpoint))
+            .and(body_json(json!({"name":name,"value":"on"})))
+            .respond_with(
+                ResponseTemplate::new(status)
+                    .set_body_json(json!({"message":"Variable limit exceeded"})),
+            )
+            .expect(1)
+            .mount(&forge)
+            .await;
+    }
+    let client = start(dir.path(), &forge).await;
+    let set = |name, replace| {
+        args(json!({"kind":"variables","action":"set","name":name,"value":"on","replace":replace}))
+    };
+    for (name, expected) in [("NEW", "created"), ("EXISTING", "replaced")] {
+        let result = common::call(&client, "actions_config", set(name, name == "EXISTING")).await;
+        assert_eq!(result["operation"], expected);
+    }
+    for (input, reason) in [
+        (set("EXISTING", false), "replace=true"),
+        (set("INVALID", false), "Variable limit exceeded"),
+        (
+            args(json!({"action":"set","name":"KEY","value":"inline-input"})),
+            "transcripts",
+        ),
+        (
+            args(
+                json!({"action":"set","kind":"variables","name":"NEW","value":"on","env":"REGION"}),
+            ),
+            "exactly one",
+        ),
+        (
+            args(json!({"kind":"variables","value":"on"})),
+            "only for set",
+        ),
+        (
+            args(json!({"kind":"variables","action":"set","name":"NEW","value":"x".repeat(49153)})),
+            "49152",
+        ),
+    ] {
+        let err = common::try_call(&client, "actions_config", input)
+            .await
+            .unwrap_err();
+        assert!(
+            err.contains(reason) && !err.contains("inline-input"),
+            "{err}"
+        );
+    }
+    client.cancel().await.unwrap();
+}

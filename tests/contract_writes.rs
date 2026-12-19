@@ -582,16 +582,32 @@ async fn actions_configuration_matches_every_forge() {
             &[("GITFORGE_MCP_ACTIONS_SOURCES", &grants)],
         )
         .await;
+        let refused = common::try_call(
+            &client,
+            "actions_config",
+            args(json!({"action":"set","kind":"secrets","name":name,"value":"inline-input"})),
+        )
+        .await
+        .unwrap_err();
+        assert!(
+            refused.contains("transcripts") && !refused.contains("inline-input"),
+            "{refused}"
+        );
         for kind in ["secrets", "variables"] {
             std::fs::write(source.path(), "contract-source-value").unwrap();
             let set = json!({"action":"set","kind":kind,"name":name,"file":source.path()});
-            let created = common::try_call(&client, "actions_config", args(set.clone()))
+            let create = if kind == "variables" {
+                json!({"action":"set","kind":kind,"name":name,"value":"on"})
+            } else {
+                set.clone()
+            };
+            let created = common::try_call(&client, "actions_config", args(create.clone()))
                 .await
                 .unwrap();
             assert_eq!(created["operation"], "created", "{}", target.name);
             assert!(!created.to_string().contains("contract-source-value"));
             assert!(
-                common::try_call(&client, "actions_config", args(set.clone()))
+                common::try_call(&client, "actions_config", args(create))
                     .await
                     .is_err()
             );

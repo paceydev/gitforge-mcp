@@ -583,7 +583,7 @@ when the user asked for it.",
 
     #[tool(
         name = "actions_config",
-        description = "List, set or delete repository Actions secrets and variables. Set requires a preauthorized file or environment source for this repo, name, kind and encoding. Variables are public. Set needs replace=true to overwrite. Delete requires confirm_delete=true and is irreversible; use only when the user explicitly requested deletion. No secret values are returned. Writes cannot restore previous secret values.",
+        description = "List, set or delete repository Actions secrets and variables. Set public variables inline with kind=variables and value. Never put secrets in variables. File or env sources require preauthorization for this repo, name, kind and encoding and are mandatory for secrets. Set needs replace=true to overwrite. Delete requires confirm_delete=true and is irreversible; use only when the user explicitly requested deletion. No secret values are returned. Writes cannot restore previous secret values.",
         annotations(read_only_hint = false, open_world_hint = true)
     )]
     async fn actions_config(
