@@ -114,7 +114,7 @@ Available actions depend on the forge, its version and your permissions. The sup
 
 Repository admins can also manage Actions secrets and variables with the
 [`actions_config` tool](docs/src/tools/actions-config.md). Secret values come
-from a preauthorized file or environment variable. Configure [source grants](docs/src/tools/actions-config.md#authorize-a-source) before using MCP to set an entry. For a direct upload, `gitforge-mcp secret set NAME --base64 < secret-file` reads from stdin.
+from a preauthorized file or environment variable. Set public variables inline with `kind=variables` and `value`. Only file and environment inputs require [source grants](docs/src/tools/actions-config.md#authorize-a-source). For a direct upload, `gitforge-mcp secret set NAME --base64 < secret-file` reads from stdin.
 
 ## Documentation
 

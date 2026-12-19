@@ -80,7 +80,7 @@ fn source(p: &Params, repo: &str, grants: &[Grant]) -> Result<Secret, ToolError>
     encode_source(bytes, p.base64)
 }
 
-#[derive(Debug, Default, Deserialize, schemars::JsonSchema)]
+#[derive(Default, Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Params {
     /// list (default), set or delete.
@@ -90,6 +90,8 @@ pub struct Params {
     #[serde(default = "secrets")]
     pub kind: String,
     pub name: Option<String>,
+    /// Public variable text for set only. Never pass secrets here.
+    pub value: Option<String>,
     /// Absolute path preauthorized by the server operator for this destination.
     pub file: Option<String>,
     /// Environment name preauthorized for this destination.
@@ -160,23 +162,40 @@ fn check_action(session: &Session, p: &Params) -> Result<(), ToolError> {
     Ok(())
 }
 
+fn check_sources(p: &Params, has_stdin: bool) -> Result<(), ToolError> {
+    if p.value.is_some() && p.kind != "variables" {
+        return Err(error(
+            "Secrets cannot use inline value because tool arguments appear in transcripts. Use an authorized file or env source.",
+        ));
+    }
+    let sources = [
+        p.value.is_some(),
+        p.file.is_some(),
+        p.env.is_some(),
+        has_stdin,
+    ]
+    .into_iter()
+    .filter(|b| *b)
+    .count();
+    if (p.action == "set" && sources != 1)
+        || (p.action != "set" && (sources != 0 || p.base64 || p.replace))
+    {
+        return Err(error(
+            "Set requires exactly one source (value for public variables, authorized file or env, or CLI stdin for secrets). Sources and flags are valid only for set",
+        ));
+    }
+    Ok(())
+}
+
 fn input(
     session: &Session,
     p: &Params,
     stdin: Option<Secret>,
 ) -> Result<Option<Secret>, ToolError> {
-    let sources = [p.file.is_some(), p.env.is_some(), stdin.is_some()]
-        .into_iter()
-        .filter(|b| *b)
-        .count();
-    if (p.action == "set" && sources != 1)
-        || (p.action != "set" && (sources != 0 || p.base64 || p.replace))
-    {
-        return Err(error(
-            "Set requires exactly one file, env or CLI stdin source; sources and flags are valid only for set",
-        ));
-    }
-    let value = if let Some(value) = stdin {
+    check_sources(p, stdin.is_some())?;
+    let value = if let Some(text) = &p.value {
+        Some(encode_source(text.as_bytes().to_vec(), p.base64)?)
+    } else if let Some(value) = stdin {
         if p.kind != "secrets" {
             return Err(error("stdin is only for secrets"));
         }
@@ -190,7 +209,9 @@ fn input(
         let grants: Vec<Grant> = std::env::var(SOURCES)
             .ok()
             .and_then(|v| serde_json::from_str(&v).ok())
-            .ok_or_else(|| error("Configure GITFORGE_MCP_ACTIONS_SOURCES before using set"))?;
+            .ok_or_else(|| {
+                error("Configure GITFORGE_MCP_ACTIONS_SOURCES before using file or env")
+            })?;
         Some(source(p, &repo, &grants)?)
     } else {
         None
@@ -218,6 +239,7 @@ pub async fn run(session: &Session, p: &Params, stdin: Option<Secret>) -> Result
             {
                 error(&reason)
             }
+            ApiError::Rejected { message, .. } if p.kind == "variables" => error(&message),
             other => safe_error(other),
         })
 }
@@ -268,8 +290,29 @@ mod tests {
     };
 
     #[test]
-    fn arguments_never_accept_inline_values() {
-        assert!(serde_json::from_value::<Params>(json!({"value":"payload"})).is_err());
+    fn inline_values_are_exclusive_to_variable_sets() {
+        let mut p: Params = serde_json::from_value(json!({
+            "action":"set", "name":"SITE_DEPLOY", "value":"on"
+        }))
+        .unwrap();
+        assert!(
+            check_sources(&p, false)
+                .unwrap_err()
+                .0
+                .contains("transcripts")
+        );
+        p.kind = "variables".into();
+        assert!(check_sources(&p, false).is_ok());
+        assert!(check_sources(&p, true).is_err());
+        p.file = Some("/example".into());
+        assert!(check_sources(&p, false).is_err());
+        p.file = None;
+        p.action = "delete".into();
+        assert!(check_sources(&p, false).is_err());
+    }
+
+    #[test]
+    fn actions_names_are_checked() {
         assert!(valid_name("SIGNING_KEY"));
         for name in ["", "../key", "1KEY", "github_TOKEN"] {
             assert!(!valid_name(name));

@@ -3,6 +3,9 @@
 Run `python3 scripts/release/notices.py` from a checkout with Python 3.9+
 and rustup toolchain 1.100.1 before a release build or Cargo packaging.
 The generated file stays out of Git and is included in the Cargo package.
+Cargo sees this ignored file as dirty. Confirm `git status --porcelain` is
+empty before running `cargo +1.100.1 package --locked --allow-dirty`.
+Verify the archived notices against the digest before any publication.
 Debug builds without this step report how to rebuild when asked for notices.
 Use `--locked` for builds. A different dependency resolution or Rust version
 requires a fresh review before redistribution.

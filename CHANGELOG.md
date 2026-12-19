@@ -11,6 +11,7 @@ All notable changes to this project are documented here. The format follows
 ### Added
 
 - Include third-party notices in native archives and print them offline with `gitforge-mcp --licenses`.
+- Set public Actions variables inline with `actions_config`. Secrets still require authorized sources over MCP.
 
 ## [0.2.4] - 2026-12-18
 

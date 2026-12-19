@@ -109,7 +109,9 @@ jobs:
       - name: Check notices in the Cargo source package
         if: matrix.target == 'x86_64-unknown-linux-gnu'
         run: |
-          cargo +1.100.1 package --locked --no-verify
+          # Cargo counts the ignored, generated notices as uncommitted.
+          test -z "$(git status --porcelain)"
+          cargo +1.100.1 package --locked --no-verify --allow-dirty
           tar -xOf target/package/gitforge-mcp-*.crate --wildcards '*/THIRD-PARTY-NOTICES.txt' | cmp - THIRD-PARTY-NOTICES.txt
       - run: cargo +1.100.1 test --locked --target '${{ matrix.target }}'
       - run: cargo +1.100.1 build --release --locked --target '${{ matrix.target }}'
