@@ -21,6 +21,9 @@ use gitforge_mcp::server::GitforgeServer;
 #[derive(Parser)]
 #[command(version, about)]
 struct Cli {
+    /// Print third-party licence notices offline and exit.
+    #[arg(long, exclusive = true)]
+    licenses: bool,
     #[command(subcommand)]
     command: Option<Command>,
     #[command(flatten)]
@@ -171,6 +174,28 @@ async fn main() -> ExitCode {
         Ok(cli) => cli,
         Err(e) => return usage(&e),
     };
+    if cli.licenses {
+        #[cfg(has_notices)]
+        {
+            use std::io::Write;
+            return match std::io::stdout()
+                .lock()
+                .write_all(include_bytes!("../THIRD-PARTY-NOTICES.txt"))
+            {
+                Ok(()) => ExitCode::SUCCESS,
+                Err(error) if error.kind() == std::io::ErrorKind::BrokenPipe => ExitCode::SUCCESS,
+                Err(error) => {
+                    eprintln!("{error}");
+                    ExitCode::FAILURE
+                }
+            };
+        }
+        #[cfg(not(has_notices))]
+        {
+            eprintln!("Rebuild after running python3 scripts/release/notices.py");
+            return ExitCode::FAILURE;
+        }
+    }
     let result = match cli.command.unwrap_or(Command::Serve) {
         Command::Serve => serve(&cli.target).await,
         Command::Context => print_context(&cli.target).await,

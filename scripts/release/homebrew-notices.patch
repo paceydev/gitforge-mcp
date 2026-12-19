@@ -1,0 +1,11 @@
+--- a/Formula/gitforge-mcp.rb
++++ b/Formula/gitforge-mcp.rb
+@@ -39,2 +39,3 @@
+     doc.install "README.md" if File.exist?("README.md")
++    doc.install "THIRD-PARTY-NOTICES.txt"
+   end
+@@ -44,3 +45,4 @@
+     assert_match "stdio", shell_output("#{bin}/gitforge-mcp --help")
++    assert_equal (doc/"THIRD-PARTY-NOTICES.txt").read, shell_output("#{bin}/gitforge-mcp --licenses")
+   end
+ end

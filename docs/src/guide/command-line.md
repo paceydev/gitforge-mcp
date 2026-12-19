@@ -6,6 +6,12 @@ Every command takes the options in [Configuration](configuration.md#options):
 `--dir`, `--remote`, `--config` and `--read-only`, before or after the
 command's name.
 
+## `gitforge-mcp --licenses`
+
+Print the third-party notices embedded in the executable without a checkout,
+credentials or network access. The same text ships as `THIRD-PARTY-NOTICES.txt`
+in each release archive.
+
 ## `gitforge-mcp`
 
 With no command (or `serve`), it serves MCP over stdio. This is what agents

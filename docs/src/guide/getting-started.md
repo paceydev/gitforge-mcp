@@ -4,7 +4,7 @@ Install gitforge-mcp, connect it to your agent, and check that it can see your f
 
 ## Install
 
-For **0.2.4**, use Homebrew on macOS or Linux, or download the archive for your system and architecture from [GitHub Releases](https://github.com/paceydev/gitforge-mcp/releases/latest). Git is required to read the checkout and its remote.
+For **0.2.5**, use Homebrew on macOS or Linux, or download the archive for your system and architecture from [GitHub Releases](https://github.com/paceydev/gitforge-mcp/releases/latest). Git is required to read the checkout and its remote.
 
 | System | Architecture | Archive target |
 |---|---|---|
@@ -15,7 +15,7 @@ For **0.2.4**, use Homebrew on macOS or Linux, or download the archive for your 
 | Windows | x64 | `x86_64-pc-windows-msvc.zip` |
 | Windows | ARM64 | `aarch64-pc-windows-msvc.zip` |
 
-Each filename starts with `gitforge-mcp-<version>-`. Native CI builds and tests each target. The 0.2.4 binaries have no Apple or Windows publisher signature. macOS Gatekeeper, Windows SmartScreen and managed-device policies may restrict execution. Signing and native installers are planned.
+Each filename starts with `gitforge-mcp-<version>-`. Native CI builds and tests each target. The 0.2.5 binaries have no Apple or Windows publisher signature. macOS Gatekeeper, Windows SmartScreen and managed-device policies may restrict execution. Signing and native installers are planned.
 
 ### Homebrew (macOS and Linux)
 
@@ -48,9 +48,9 @@ If you previously installed with Cargo or copied a binary onto your PATH, check 
 Extract the ZIP for your Mac, then install the executable into a directory on your PATH. For Apple Silicon, run these commands from the download directory:
 
 ```sh
-unzip gitforge-mcp-0.2.4-aarch64-apple-darwin.zip
+unzip gitforge-mcp-0.2.5-aarch64-apple-darwin.zip
 mkdir -p "$HOME/.local/bin"
-install -m 755 gitforge-mcp-0.2.4-aarch64-apple-darwin/gitforge-mcp "$HOME/.local/bin/gitforge-mcp"
+install -m 755 gitforge-mcp-0.2.5-aarch64-apple-darwin/gitforge-mcp "$HOME/.local/bin/gitforge-mcp"
 ```
 
 Use the `x86_64-apple-darwin` archive on Intel.
@@ -60,18 +60,18 @@ Use the `x86_64-apple-darwin` archive on Intel.
 The installer selects x64 or ARM64, verifies the archive's SHA-256 checksum and installs into `~/.local/bin`:
 
 ```sh
-curl --proto '=https' --tlsv1.2 -fsSL https://raw.githubusercontent.com/paceydev/gitforge-mcp/v0.2.4/install.sh | GITFORGE_VERSION=0.2.4 sh
+curl --proto '=https' --tlsv1.2 -fsSL https://raw.githubusercontent.com/paceydev/gitforge-mcp/v0.2.5/install.sh | GITFORGE_VERSION=0.2.5 sh
 ```
 
-The tagged installer defaults to 0.2.4. To inspect the script first, save it locally and run `GITFORGE_VERSION=0.2.4 sh install.sh`. Set `GITFORGE_INSTALL_DIR` to change the destination. You can also extract the matching archive manually and copy the executable to a directory on your PATH.
+The tagged installer defaults to 0.2.5. To inspect the script first, save it locally and run `GITFORGE_VERSION=0.2.5 sh install.sh`. Set `GITFORGE_INSTALL_DIR` to change the destination. You can also extract the matching archive manually and copy the executable to a directory on your PATH.
 
 ### Windows
 
 Extract the ZIP with Explorer or PowerShell. For x64, run these commands from the download directory:
 
 ```powershell
-Expand-Archive .\gitforge-mcp-0.2.4-x86_64-pc-windows-msvc.zip -DestinationPath .
-.\gitforge-mcp-0.2.4-x86_64-pc-windows-msvc\gitforge-mcp.exe --version
+Expand-Archive .\gitforge-mcp-0.2.5-x86_64-pc-windows-msvc.zip -DestinationPath .
+.\gitforge-mcp-0.2.5-x86_64-pc-windows-msvc\gitforge-mcp.exe --version
 ```
 
 Move the extracted directory to a permanent location, then add it to your user PATH or give your MCP client the executable's full path. Use the `aarch64-pc-windows-msvc` ZIP on ARM64.
@@ -101,10 +101,12 @@ Each release also includes the attestation bundle as `attestation.json`.
 
 ### From source
 
-To build 0.2.4, use Rust 1.100 or later. From the [v0.2.4 source tree](https://github.com/paceydev/gitforge-mcp/tree/v0.2.4), run:
+To build 0.2.5, use Python 3.9+ and rustup. From the [v0.2.5 source tree](https://github.com/paceydev/gitforge-mcp/tree/v0.2.5), run:
 
 ```sh
-cargo install --locked --path .
+rustup toolchain install 1.100.1 --profile minimal
+python3 scripts/release/notices.py
+cargo +1.100.1 install --locked --path .
 ```
 
 The separately published crates.io package is at 0.2.1 and requires Rust 1.89 or later. It includes `init` but predates Actions configuration and the latest CI and dependency fixes. Only use the following command if you need that older release:
