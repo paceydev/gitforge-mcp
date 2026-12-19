@@ -6,7 +6,7 @@ It works with the Git checkout you open in your agent, detects the forge and its
 
 ## Installation
 
-**Version 0.2.4** is available from Homebrew and GitHub Releases. On macOS or Linux, install with [Homebrew](https://brew.sh):
+Release archives include third-party notices. Run `gitforge-mcp --licenses` to read them offline. On macOS or Linux, install with [Homebrew](https://brew.sh):
 
 ```sh
 brew install paceydev/tap/gitforge-mcp
@@ -23,15 +23,17 @@ Download a binary for macOS, Linux or Windows from the [latest release](https://
 | Linux | Use the installer below, or extract a release archive. The binaries require glibc 2.35 or later. |
 
 ```sh
-curl --proto '=https' --tlsv1.2 -fsSL https://raw.githubusercontent.com/paceydev/gitforge-mcp/v0.2.4/install.sh | GITFORGE_VERSION=0.2.4 sh
+curl --proto '=https' --tlsv1.2 -fsSL https://raw.githubusercontent.com/paceydev/gitforge-mcp/v0.2.5/install.sh | GITFORGE_VERSION=0.2.5 sh
 ```
 
 The Linux installer verifies the archive checksum and installs into `~/.local/bin`. See [installation and verification](docs/src/guide/getting-started.md) for checksums, attestations and platform security prompts.
 
-To build 0.2.4 with Rust 1.100 or later, run this from the [release source](https://github.com/paceydev/gitforge-mcp/tree/v0.2.4):
+To build 0.2.5 with Python 3.9+ and rustup, run this from the [release source](https://github.com/paceydev/gitforge-mcp/tree/v0.2.5):
 
 ```sh
-cargo install --locked --path .
+rustup toolchain install 1.100.1 --profile minimal
+python3 scripts/release/notices.py
+cargo +1.100.1 install --locked --path .
 ```
 
 The [crates.io package](https://crates.io/crates/gitforge-mcp) is still at 0.2.1 (Rust 1.89+). It includes guided setup but lacks Actions configuration and the latest CI pagination and dependency fixes. To install that older version:
@@ -112,7 +114,7 @@ Available actions depend on the forge, its version and your permissions. The sup
 
 Repository admins can also manage Actions secrets and variables with the
 [`actions_config` tool](docs/src/tools/actions-config.md). Secret values come
-from a preauthorized file or environment variable. Configure [source grants](docs/src/tools/actions-config.md#authorize-a-source) before using MCP to set an entry. For a direct upload, `gitforge-mcp secret set NAME --base64 < secret-file` reads from stdin.
+from a preauthorized file or environment variable. Set public variables inline with `kind=variables` and `value`. Only file and environment inputs require [source grants](docs/src/tools/actions-config.md#authorize-a-source). For a direct upload, `gitforge-mcp secret set NAME --base64 < secret-file` reads from stdin.
 
 ## Documentation
 

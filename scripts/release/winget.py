@@ -10,6 +10,8 @@ import struct
 import subprocess
 import zipfile
 
+import notices
+
 IDENTIFIER = "paceydev.gitforge-mcp"
 REPOSITORY = "paceydev/gitforge-mcp"
 SCHEMA_VERSION = "1.28.0"
@@ -49,10 +51,15 @@ def inspect_archives(version, release_dir):
             raise ValueError(f"Missing or mismatched checksum: {archive.name}")
         nested = stem + "/gitforge-mcp.exe"
         expected = {nested, *(stem + "/" + name for name in ("LICENSE-MIT", "LICENSE-APACHE", "README.md"))}
+        notice = stem + "/" + notices.FILE.name
+        if tuple(map(int, version.split("."))) >= (0, 2, 5):
+            expected.add(notice)
         with zipfile.ZipFile(archive) as package:
             names = package.namelist()
             if len(names) != len(expected) or set(names) != expected:
                 raise ValueError(f"Unexpected archive layout: {archive.name}")
+            if notice in expected:
+                notices.check(package.read(notice))
             if package.getinfo(nested).file_size > 256 * 1024 * 1024:
                 raise ValueError("Unexpected executable size")
             if executable_machine(package.read(nested)) != machine:

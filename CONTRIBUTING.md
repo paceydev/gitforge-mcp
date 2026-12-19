@@ -19,6 +19,8 @@ How to work on gitforge-mcp: what keeps it small and safe, the tests to run, and
 - **No secrets anywhere.** Credentials go through `Secret`, which won't print
   itself. Tests assert tokens never appear in tool output.
 
+Before building in release mode, generate and review third-party notices as described in `scripts/release/notices.md`.
+
 ## Running the tests
 
 ```bash

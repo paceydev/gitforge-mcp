@@ -6,6 +6,12 @@ Every command takes the options in [Configuration](configuration.md#options):
 `--dir`, `--remote`, `--config` and `--read-only`, before or after the
 command's name.
 
+## `gitforge-mcp --licenses`
+
+Print the third-party notices embedded in the executable without a checkout,
+credentials or network access. The same text ships as `THIRD-PARTY-NOTICES.txt`
+in each release archive.
+
 ## `gitforge-mcp`
 
 With no command (or `serve`), it serves MCP over stdio. This is what agents
@@ -158,9 +164,9 @@ must be UTF-8. For binary files, use `--base64` and decode the result in your
 workflow. The final value must contain 1 to 49,152 bytes.
 
 The stdin command does not require a source grant. To let an MCP client
-upload a secret or set a readable variable, [authorize the exact source and
+upload a secret or read a variable from a file or the environment, [authorize the exact source and
 destination](../tools/actions-config.md#authorize-a-source) first. Keep secret
-values out of tool arguments.
+values out of tool arguments. Public variables can use inline `value` without a grant.
 
 ## Exit codes
 

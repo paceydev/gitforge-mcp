@@ -172,7 +172,7 @@ pub(crate) async fn request(
                 (true, false) => (Method::POST, &url),
                 (false, false) => (Method::POST, &target),
             };
-            http.actions_request(method, endpoint, Some(&body)).await?;
+            http.write_variable(method, endpoint, &body).await?;
         }
     }
     Ok(
