@@ -12,6 +12,15 @@ The candidate is **0.2.5** using manifest schema **1.28.0**. Validate
 both published Windows archives before submitting. Generated manifests
 stay under ignored `target/`. Catalog publication requires separate review.
 
+## Test a staged release
+
+Run **WinGet validation** on the candidate branch with the version and
+the push CI run ID in `ci_run`. Both Windows builds must have uploaded
+their archives. The workflow checks the commit and runs the native
+installation tests with temporary manifests served on loopback.
+These files stay on the disposable runners. Leave `ci_run` empty for
+published releases so the provenance checks run before manifest export.
+
 ## Generate after native publication
 
 Download the two Windows ZIPs and SHA256SUMS from the same release:

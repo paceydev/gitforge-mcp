@@ -26,7 +26,7 @@ def generate():
     packages = {p['name'] + ' v' + p['version']: p for p in metadata['packages']}
     graph = defaultdict(list)
     for target in TARGETS:
-        rows = cargo('tree', '--target', target, '--edges', 'normal,no-proc-macro',
+        rows = cargo('tree', '--color', 'never', '--target', target, '--edges', 'normal,no-proc-macro',
                      '--prefix', 'none', '--format', '{p}|{f}').splitlines()
         for row in sorted(set(line.removesuffix(' (*)') for line in rows[1:])):
             name, features = row.split('|')
