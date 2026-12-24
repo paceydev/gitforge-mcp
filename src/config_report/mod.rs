@@ -20,7 +20,7 @@ pub use render::render;
 use crate::cache::{CACHE_ENV, Cache};
 use crate::config::{CONFIG_ENV, Config, ConfigError};
 use crate::history;
-use crate::remote::{self, Binding, RemoteError};
+use crate::remote::{Binding, RemoteError, RepoSource};
 
 /// Sets the log filter (`tracing` syntax). Logs go to stderr.
 pub const LOG_ENV: &str = "GITFORGE_MCP_LOG";
@@ -154,7 +154,11 @@ pub async fn gather(process: &Process) -> Report {
         .filter(|p| p.exists())
         .map(Config::load);
     let (config, state, config_problem) = settle_config(loaded);
-    let bound = remote::bind(&process.dir.0, process.remote.0.as_deref()).await;
+    let checkout = RepoSource::Checkout {
+        dir: process.dir.0.clone(),
+        remote: process.remote.0.clone(),
+    };
+    let bound = checkout.bind(&config).await;
     let (binding, bind_problem) = settle_binding(bound);
     Report {
         config_file: ConfigFile {
@@ -167,7 +171,7 @@ pub async fn gather(process: &Process) -> Report {
                 .remote
                 .0
                 .clone()
-                .or_else(|| binding.as_ref().map(|b| b.remote.clone())),
+                .or_else(|| binding.as_ref().and_then(|b| b.remote.clone())),
             from: source(process.remote.1, "--remote", REMOTE_ENV),
         },
         hosts: hosts::forge_hosts(&config, binding.as_ref()),
@@ -176,7 +180,7 @@ pub async fn gather(process: &Process) -> Report {
             .iter()
             .map(|(n, c)| hosts::ci_host(n, c))
             .collect(),
-        repository: binding.map(repository),
+        repository: binding.and_then(repository),
         problems: [config_problem, bind_problem]
             .into_iter()
             .flatten()
@@ -278,14 +282,16 @@ fn settle_binding(bound: Result<Binding, RemoteError>) -> (Option<Binding>, Opti
     }
 }
 
-fn repository(binding: Binding) -> Repository {
-    Repository {
+/// The checkout's repository. `gather` only looks at checkouts, so there is
+/// always a directory and a remote.
+fn repository(binding: Binding) -> Option<Repository> {
+    Some(Repository {
         host: binding.repo.host.clone(),
         full_name: binding.repo.full_name(),
-        dir: binding.dir,
-        remote: binding.remote,
+        dir: binding.dir?,
+        remote: binding.remote?,
         remote_url: binding.remote_url,
-    }
+    })
 }
 
 #[cfg(test)]

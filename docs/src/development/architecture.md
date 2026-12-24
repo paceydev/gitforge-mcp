@@ -11,7 +11,8 @@ How a request travels through the server, which module owns each step, and the r
                        ▼                                                  │
                   context.rs: the probe                                   │
                    1. config.rs     read config.toml                      │
-                   2. remote.rs     bind to the checkout's git remote     │
+                   2. remote.rs     bind to a repository, from the        │
+                                    checkout's git remote                 │
                    3. auth.rs       find a credential (env, keyring,      │
                                     gh, git credential helper)            │
                    4. forge/        connect: detect kind and version,     │
@@ -62,7 +63,7 @@ How a request travels through the server, which module owns each step, and the r
 | `tools.rs` | What each tool does, in terms of a `Session`. |
 | `context.rs` | The probe that ties binding, credentials, the forge and capabilities together. |
 | `capability.rs` | The feature table by forge kind, version and permission, with the reason for each missing feature. |
-| `remote.rs` | Binding to a checkout's git remote. |
+| `remote.rs` | Which repository: a checkout's git remote, or a URL without a checkout, read by how its forge lays out paths. |
 | `auth.rs`, `secret.rs` | Finding credentials, and a type that never prints them. |
 | `config.rs`, `config_report/` | The config file, and the report `gitforge-mcp config` prints. |
 | `repo_settings.rs`, `settings/` | Settings requests, shared fields, plans and the operations that undo changes. Each forge driver translates them to its API. |
@@ -78,7 +79,13 @@ How a request travels through the server, which module owns each step, and the r
 
 - **Gating fails closed.** A tool missing from `GATES` is never offered.
   A new capability is a feature in `capability.rs`, mapped in `GATES` or
-  `ACTIONS`.
+  `ACTIONS`. A new forge kind doesn't compile until `support` in
+  `capability.rs` answers for each feature; a driver being built answers
+  `NotYetImplemented`, which offers nothing.
+- **A checkout is optional inside the server.** `Session.dir` may be absent.
+  What only a checkout knows (HEAD, its branch, abbreviated shas) is then
+  refused with what to give instead. No command or option starts the server
+  that way yet.
 - **Capabilities come from versions, not errors.** What a forge supports is
   decided from its kind and version, checked against its published API
   description by the contract tests, never by calling an endpoint and

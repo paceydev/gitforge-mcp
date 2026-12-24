@@ -104,6 +104,7 @@ async fn select(session: &Session, target: &Target) -> Result<Selected, ToolErro
             format!("commit {}", short(sha)),
         )
     } else {
+        needs_checkout(session, "there is no HEAD: give a sha, branch or run")?;
         let sha = local_git(session, &["rev-parse", "HEAD"])
             .await
             .ok_or_else(|| ToolError("the checkout has no commits".into()))?;
@@ -318,6 +319,10 @@ async fn full_sha(session: &Session, sha: &str) -> Result<String, ToolError> {
     if sha.len() == FULL_SHA_LEN && sha.chars().all(|c| c.is_ascii_hexdigit()) {
         return Ok(sha.to_ascii_lowercase());
     }
+    needs_checkout(
+        session,
+        "an abbreviated sha can't be expanded: give the full 40-character sha",
+    )?;
     local_git(
         session,
         &[
@@ -335,10 +340,22 @@ async fn full_sha(session: &Session, sha: &str) -> Result<String, ToolError> {
     })
 }
 
+/// Refuses a call that leaves something to the checkout when there is none.
+/// `so` says what that means for the call and what to give instead.
+fn needs_checkout(session: &Session, so: &str) -> Result<(), ToolError> {
+    match session.dir {
+        Some(_) => Ok(()),
+        None => Err(ToolError(format!(
+            "this server has no local checkout, so {so}"
+        ))),
+    }
+}
+
+/// Runs git in the checkout. `None` if git failed or there is no checkout.
 async fn local_git(session: &Session, args: &[&str]) -> Option<String> {
     let out = Command::new("git")
         .arg("-C")
-        .arg(&session.dir)
+        .arg(session.dir.as_ref()?)
         .args(args)
         .env("GIT_TERMINAL_PROMPT", "0")
         .stdin(std::process::Stdio::null())
@@ -1089,14 +1106,20 @@ async fn create_pr(session: &Session, params: &PullRequestParams) -> ToolResult 
         .ok_or_else(|| ToolError("`create` needs a `title`".into()))?;
     let head = match &params.head {
         Some(h) => h.clone(),
-        None => local_git(session, &["rev-parse", "--abbrev-ref", "HEAD"])
-            .await
-            .filter(|b| b != "HEAD")
-            .ok_or_else(|| {
-                ToolError(
-                    "the checkout isn't on a branch; give `head`, the branch to propose".into(),
-                )
-            })?,
+        None => {
+            needs_checkout(
+                session,
+                "there is no current branch: give `head`, the branch to propose",
+            )?;
+            local_git(session, &["rev-parse", "--abbrev-ref", "HEAD"])
+                .await
+                .filter(|b| b != "HEAD")
+                .ok_or_else(|| {
+                    ToolError(
+                        "the checkout isn't on a branch; give `head`, the branch to propose".into(),
+                    )
+                })?
+        }
     };
     let base = params
         .base

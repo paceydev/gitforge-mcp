@@ -472,9 +472,11 @@ pub async fn connect(
         None if is_github_com => github::Github::connect(host, base_url, credential, "host name")
             .await
             .map(AnyForge::Github),
-        Some(k) => gitea::GiteaFamily::connect_as(host, base_url, k, credential)
-            .await
-            .map(AnyForge::Gitea),
+        Some(k @ (ForgeKind::Gitea | ForgeKind::Forgejo)) => {
+            gitea::GiteaFamily::connect_as(host, base_url, k, credential)
+                .await
+                .map(AnyForge::Gitea)
+        }
         None => gitea::GiteaFamily::detect(host, base_url, credential)
             .await
             .map(AnyForge::Gitea),

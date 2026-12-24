@@ -17,6 +17,7 @@ use crate::forge::{ApiError, Forge};
 use crate::settings::plan::{self, describe, fingerprint, inverse};
 use crate::settings::{Op, Section, State, fields};
 use crate::tools::ToolError;
+use crate::version::ForgeKind;
 
 type ToolResult = Result<Value, ToolError>;
 
@@ -108,7 +109,7 @@ pub async fn repo_settings(session: &Session, params: &RepoSettingsParams) -> To
     }
 }
 
-fn kind(session: &Session) -> crate::version::ForgeKind {
+fn kind(session: &Session) -> ForgeKind {
     session.forge.server().kind
 }
 
@@ -116,13 +117,15 @@ fn kind(session: &Session) -> crate::version::ForgeKind {
 /// can't be checked before trying.
 fn refused(e: ApiError, session: &Session, section: Section) -> ToolError {
     let need = match (kind(session), section) {
-        (crate::version::ForgeKind::Github, Section::Webhooks) => {
+        (ForgeKind::Github, Section::Webhooks) => {
             "admin access to the repository, and a token with the admin:repo_hook scope (classic) or Webhooks permission (fine-grained)"
         }
-        (crate::version::ForgeKind::Github, _) => {
+        (ForgeKind::Github, _) => {
             "admin access to the repository, and a token with the repo scope (classic) or Administration permission (fine-grained)"
         }
-        _ => "admin access to the repository, and a token with the write:repository scope",
+        (ForgeKind::Gitea | ForgeKind::Forgejo, _) => {
+            "admin access to the repository, and a token with the write:repository scope"
+        }
     };
     match e {
         ApiError::Refused { .. } => {
@@ -426,10 +429,13 @@ async fn test_webhook(session: &Session, params: &RepoSettingsParams) -> ToolRes
         .test_webhook(&session.repo, id)
         .await
         .map_err(|e| refused(e, session, Section::Webhooks))?;
-    let see = if kind(session) == crate::version::ForgeKind::Github {
-        "GitHub sent a ping; webhook_deliveries shows how the receiver answered"
-    } else {
-        "the forge sends a test push delivery; its web UI shows how the receiver answered"
+    let see = match kind(session) {
+        ForgeKind::Github => {
+            "GitHub sent a ping; webhook_deliveries shows how the receiver answered"
+        }
+        ForgeKind::Gitea | ForgeKind::Forgejo => {
+            "the forge sends a test push delivery; its web UI shows how the receiver answered"
+        }
     };
     Ok(json!({ "tested": id, "url": url, "note": see }))
 }

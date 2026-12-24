@@ -6,6 +6,10 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- Refuse a remote whose path is longer than `<owner>/<repo>` instead of using its last two parts, which could name another repository. An SSH remote that repeats the path a forge is served under still works when `base_url` includes that path.
+
 ## [0.2.5] - 2026-12-19
 
 ### Added

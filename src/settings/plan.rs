@@ -175,8 +175,9 @@ fn check_rule(
     kind: ForgeKind,
     pattern: &str,
 ) -> Result<(), String> {
-    if kind == ForgeKind::Github {
-        return Ok(());
+    match kind {
+        ForgeKind::Github => return Ok(()),
+        ForgeKind::Gitea | ForgeKind::Forgejo => {}
     }
     let value = |k: &str| {
         asked
