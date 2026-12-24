@@ -98,7 +98,7 @@ impl Feature {
 
 /// Since which server version a forge supports a feature.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Support {
+pub(crate) enum Support {
     Always,
     Since(Version),
     Never,
@@ -116,48 +116,81 @@ enum Access {
     Admin,
 }
 
+/// What each forge supports.
+///
+/// Exhaustive on purpose, by kind and then by feature, with no wildcards: a
+/// new forge kind or a new feature doesn't compile until it has an answer
+/// here, where a wildcard would hand it another forge's. A driver being
+/// built starts with every feature `NotYetImplemented`, which offers
+/// nothing, and turns them on one by one.
 fn support(feature: Feature, kind: ForgeKind) -> Support {
+    match kind {
+        ForgeKind::Github => github_support(feature),
+        ForgeKind::Gitea => gitea_support(feature),
+        ForgeKind::Forgejo => forgejo_support(feature),
+    }
+}
+
+fn github_support(feature: Feature) -> Support {
     use Feature::*;
-    use ForgeKind::*;
-    match (feature, kind) {
-        (ActionsConfigRead | ActionsConfigWrite, _) => Support::Always,
-        (_, Github) => match feature {
-            // Logs are served by a redirect to storage that GitHub doesn't
-            // promise will honour a range; a tail is cut after it arrives.
-            CiLogTail => Support::Never,
-            // Every endpoint the driver uses, repository settings, classic
-            // branch protection, webhooks and their deliveries included, is
-            // in GHES 3.14's API description; github.com is always current.
-            _ => Support::Since(GHES_3_14),
-        },
-        // The repository, branch_protections and hooks endpoints, with
-        // every field the driver uses, are in every spec checked.
-        (PullRequestRead | PullRequestWrite | RepoSettingsRead | RepoSettings, _) => {
+    match feature {
+        // Logs are served by a redirect to storage that GitHub doesn't
+        // promise will honour a range; a tail is cut after it arrives.
+        CiLogTail => Support::Never,
+        // Every endpoint the driver uses, repository settings, classic
+        // branch protection, webhooks and their deliveries included, is
+        // in GHES 3.14's API description; github.com is always current.
+        CiRuns | CiJobs | CiLogs | CiCancel | CiRerun | CiRerunFailed | CiDispatch | CiRunners
+        | CiQueue | CiJobTimings | CiStatuses | PullRequestRead | PullRequestWrite
+        | PullRequestAutoMerge | RepoSettingsRead | RepoSettings | WebhookDeliveries => {
+            Support::Since(GHES_3_14)
+        }
+        ActionsConfigRead | ActionsConfigWrite => Support::Always,
+    }
+}
+
+fn gitea_support(feature: Feature) -> Support {
+    use Feature::*;
+    match feature {
+        CiRuns | CiJobs | CiJobTimings | CiQueue => Support::Since(GITEA_1_25),
+        // Job logs exist from 1.24, but finding a job id needs 1.25's job list.
+        CiLogs => Support::Since(GITEA_1_25),
+        CiLogTail => Support::Never,
+        CiCancel => Support::Since(GITEA_28),
+        CiRerun | CiRerunFailed => Support::Since(GITEA_1_26),
+        CiDispatch | CiRunners => Support::Since(GITEA_1_24),
+        // The commit statuses API predates every version supported. The
+        // repository, branch_protections and hooks endpoints, with every
+        // field the driver uses, are in every spec checked, and so is
+        // `merge_when_checks_succeed` on the merge endpoint, with DELETE on
+        // it to cancel (1.22 on).
+        CiStatuses | PullRequestRead | PullRequestWrite | PullRequestAutoMerge
+        | RepoSettingsRead | RepoSettings | ActionsConfigRead | ActionsConfigWrite => {
             Support::Always
         }
-        // The commit statuses API predates every version supported.
-        (CiStatuses, _) => Support::Always,
-        // `merge_when_checks_succeed` on the merge endpoint, and DELETE on it
-        // to cancel, are in every spec checked (Gitea 1.22, Forgejo 9 on).
-        (PullRequestAutoMerge, _) => Support::Always,
         // Gitea keeps deliveries but its API doesn't list them (main has
-        // it, unreleased); Forgejo has no endpoint.
-        (WebhookDeliveries, _) => Support::Never,
+        // it, unreleased).
+        WebhookDeliveries => Support::Never,
+    }
+}
 
-        (CiRuns | CiJobs | CiJobTimings | CiQueue, Gitea) => Support::Since(GITEA_1_25),
-        // Job logs exist from 1.24, but finding a job id needs 1.25's job list.
-        (CiLogs, Gitea) => Support::Since(GITEA_1_25),
-        (CiLogTail, Gitea) => Support::Never,
-        (CiCancel, Gitea) => Support::Since(GITEA_28),
-        (CiRerun | CiRerunFailed, Gitea) => Support::Since(GITEA_1_26),
-        (CiDispatch | CiRunners, Gitea) => Support::Since(GITEA_1_24),
-
-        (CiRuns, Forgejo) => Support::Since(FORGEJO_12),
-        (CiJobs | CiLogs | CiLogTail | CiCancel, Forgejo) => Support::Since(FORGEJO_16),
-        (CiRerun | CiRerunFailed, Forgejo) => Support::Since(FORGEJO_17),
-        (CiDispatch | CiJobTimings, Forgejo) => Support::Since(FORGEJO_9),
-        (CiRunners, Forgejo) => Support::Since(FORGEJO_15),
-        (CiQueue, Forgejo) => Support::Since(FORGEJO_11),
+fn forgejo_support(feature: Feature) -> Support {
+    use Feature::*;
+    match feature {
+        CiRuns => Support::Since(FORGEJO_12),
+        CiJobs | CiLogs | CiLogTail | CiCancel => Support::Since(FORGEJO_16),
+        CiRerun | CiRerunFailed => Support::Since(FORGEJO_17),
+        CiDispatch | CiJobTimings => Support::Since(FORGEJO_9),
+        CiRunners => Support::Since(FORGEJO_15),
+        CiQueue => Support::Since(FORGEJO_11),
+        // In every spec checked, as on Gitea (`merge_when_checks_succeed`
+        // from Forgejo 9 on).
+        CiStatuses | PullRequestRead | PullRequestWrite | PullRequestAutoMerge
+        | RepoSettingsRead | RepoSettings | ActionsConfigRead | ActionsConfigWrite => {
+            Support::Always
+        }
+        // Forgejo has no endpoint for them.
+        WebhookDeliveries => Support::Never,
     }
 }
 
@@ -222,10 +255,19 @@ pub struct Capabilities(pub Vec<Availability>);
 
 impl Capabilities {
     pub fn evaluate(server: &ServerInfo, repo: &RepoInfo) -> Self {
+        Self::evaluate_with(|f| support(f, server.kind), server, repo)
+    }
+
+    /// The same, from what `support` says the forge has.
+    pub(crate) fn evaluate_with(
+        support: impl Fn(Feature) -> Support,
+        server: &ServerInfo,
+        repo: &RepoInfo,
+    ) -> Self {
         Self(
             Feature::ALL
                 .iter()
-                .map(|&f| evaluate_one(f, server, repo))
+                .map(|&f| evaluate_one(f, support(f), server, repo))
                 .collect(),
         )
     }
@@ -275,7 +317,12 @@ impl Capabilities {
     }
 }
 
-fn evaluate_one(feature: Feature, server: &ServerInfo, repo: &RepoInfo) -> Availability {
+fn evaluate_one(
+    feature: Feature,
+    support: Support,
+    server: &ServerInfo,
+    repo: &RepoInfo,
+) -> Availability {
     let unavailable = |reason: String| Availability {
         feature,
         available: false,
@@ -284,7 +331,7 @@ fn evaluate_one(feature: Feature, server: &ServerInfo, repo: &RepoInfo) -> Avail
         provider: None,
     };
     let mut note = None;
-    match support(feature, server.kind) {
+    match support {
         Support::Never => {
             return unavailable(format!("{} has no API for this", server.kind));
         }

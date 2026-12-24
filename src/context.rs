@@ -12,14 +12,13 @@ use crate::ci::Run;
 use crate::config::Config;
 use crate::external::{self, CiSystem, Provider};
 use crate::forge::{self, AnyForge, ApiError, Forge};
-use crate::remote::{self, Binding, RepoRef};
+use crate::remote::{Binding, RepoRef, RepoSource};
 use crate::site::{RepoInfo, ServerInfo, User};
 
 /// Where to look for the repository, and which config file to read.
 #[derive(Debug, Clone)]
 pub struct Options {
-    pub dir: PathBuf,
-    pub remote: Option<String>,
+    pub source: RepoSource,
     pub config_path: Option<PathBuf>,
     /// Offer no writes, whatever the credential allows.
     pub read_only: bool,
@@ -36,7 +35,8 @@ pub enum Status {
     Unreachable,
     /// The forge answered, but with an error (no access, no such repo).
     Error,
-    /// No repository to bind to: not a git checkout, or no usable remote.
+    /// No repository to bind to: not a git checkout, or no usable remote or
+    /// URL.
     Unbound,
 }
 
@@ -98,7 +98,8 @@ pub struct Session {
     pub forge: AnyForge,
     pub repo: RepoRef,
     pub info: RepoInfo,
-    pub dir: PathBuf,
+    /// The checkout's top directory, if there is a checkout.
+    pub dir: Option<PathBuf>,
     pub user: Option<User>,
     pub capabilities: Capabilities,
     /// CI systems outside the forge, reached through their own API.
@@ -117,7 +118,7 @@ pub async fn probe(options: &Options, cache: &Cache) -> (Report, Option<Session>
         None => Config::default(),
     };
 
-    let binding = match remote::bind(&options.dir, options.remote.as_deref()).await {
+    let binding = match options.source.bind(&config).await {
         Ok(b) => b,
         Err(e) => {
             let mut report = Report::empty(Status::Unbound);

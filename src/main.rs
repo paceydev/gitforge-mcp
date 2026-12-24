@@ -12,7 +12,7 @@ use gitforge_mcp::cache::Cache;
 use gitforge_mcp::config::{CONFIG_ENV, Config};
 use gitforge_mcp::config_report::{self, Given, Process};
 use gitforge_mcp::context::{Options, Status};
-use gitforge_mcp::remote;
+use gitforge_mcp::remote::RepoSource;
 use gitforge_mcp::secret::Secret;
 use gitforge_mcp::server::GitforgeServer;
 
@@ -263,8 +263,10 @@ fn usage(e: &clap::Error) -> ExitCode {
 
 fn options(target: &Target) -> Options {
     Options {
-        dir: target.dir.clone(),
-        remote: target.remote.clone(),
+        source: RepoSource::Checkout {
+            dir: target.dir.clone(),
+            remote: target.remote.clone(),
+        },
         config_path: target.config.clone().or_else(Config::default_path),
         read_only: target.read_only,
     }
@@ -425,11 +427,11 @@ async fn auth_command(command: AuthCommand, target: &Target) -> anyhow::Result<E
         }
         AuthCommand::Status => {
             let opts = options(target);
-            let binding = remote::bind(&opts.dir, opts.remote.as_deref()).await?;
             let config = match &opts.config_path {
                 Some(path) => Config::load(path)?,
                 None => Config::default(),
             };
+            let binding = opts.source.bind(&config).await?;
             let host = &binding.repo.host;
             let host_config = config.host(host);
             let scheme = host_config

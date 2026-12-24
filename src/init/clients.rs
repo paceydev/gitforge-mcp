@@ -6,6 +6,7 @@ use serde_json::{Value, json};
 use toml_edit::{Array, DocumentMut, Item, Table, value};
 
 use super::Client;
+use crate::remote::RepoSource;
 
 pub struct Plan {
     pub path: PathBuf,
@@ -202,7 +203,11 @@ pub fn arguments(options: &crate::context::Options, include_config: bool) -> Res
                 .to_owned(),
         ]);
     }
-    if let Some(remote) = &options.remote {
+    if let RepoSource::Checkout {
+        remote: Some(remote),
+        ..
+    } = &options.source
+    {
         args.extend(["--remote".to_owned(), remote.clone()]);
     }
     if options.read_only {

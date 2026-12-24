@@ -12,6 +12,23 @@ pub enum ForgeKind {
     Github,
 }
 
+/// How a forge lays out the paths of its repositories.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RepoPaths {
+    /// Exactly `<owner>/<repo>`.
+    OwnerRepo,
+    /// Groups inside groups, as deep as people like: `<group>/<sub>/<repo>`.
+    Nested,
+}
+
+impl ForgeKind {
+    pub fn repo_paths(self) -> RepoPaths {
+        match self {
+            ForgeKind::Gitea | ForgeKind::Forgejo | ForgeKind::Github => RepoPaths::OwnerRepo,
+        }
+    }
+}
+
 impl fmt::Display for ForgeKind {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {

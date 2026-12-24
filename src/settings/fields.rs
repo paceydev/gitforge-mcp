@@ -35,8 +35,8 @@ impl On {
     pub fn includes(self, kind: ForgeKind) -> bool {
         match self {
             On::Every => true,
-            On::GiteaFamily => kind != ForgeKind::Github,
-            On::Github => kind == ForgeKind::Github,
+            On::GiteaFamily => matches!(kind, ForgeKind::Gitea | ForgeKind::Forgejo),
+            On::Github => matches!(kind, ForgeKind::Github),
         }
     }
 }
@@ -125,7 +125,9 @@ pub fn styles_on(kind: ForgeKind) -> &'static [MergeStyle] {
     use MergeStyle::*;
     match kind {
         ForgeKind::Github => &[Merge, Rebase, Squash],
-        _ => &[Merge, Rebase, RebaseMerge, Squash, FastForwardOnly],
+        ForgeKind::Gitea | ForgeKind::Forgejo => {
+            &[Merge, Rebase, RebaseMerge, Squash, FastForwardOnly]
+        }
     }
 }
 
