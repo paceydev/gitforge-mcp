@@ -37,6 +37,9 @@ pub(super) struct MergeRequest {
     pub detailed_merge_status: String,
     #[serde(default)]
     has_conflicts: bool,
+    /// Set to merge by itself.
+    #[serde(default, rename = "merge_when_pipeline_succeeds")]
+    pub auto_merge: bool,
     #[serde(default)]
     labels: Vec<String>,
     #[serde(default)]
@@ -150,8 +153,8 @@ impl Gitlab {
             .await
     }
 
-    /// GitLab requires a passing pipeline for the whole project or not at
-    /// all, and it is always the whole pipeline.
+    /// An auto-merge waits for the whole pipeline to pass, whether or not
+    /// the project requires that of other merges.
     pub(super) async fn pulls_status_checks(
         &self,
         repo: &RepoRef,
@@ -161,10 +164,7 @@ impl Gitlab {
             return Ok(None);
         }
         Ok(Some(StatusChecks {
-            required: self
-                .project(repo)
-                .await?
-                .only_allow_merge_if_pipeline_succeeds,
+            required: true,
             contexts: Vec::new(),
         }))
     }

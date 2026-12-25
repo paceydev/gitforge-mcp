@@ -1,7 +1,7 @@
 # Notes for coding agents
 
 gitforge-mcp is a Rust MCP server (rmcp 3.x, stdio) for CI, pull requests and
-repository settings on Gitea, Forgejo and GitHub, and reads on GitLab. Read
+repository settings on Gitea, Forgejo, GitHub and GitLab. Read
 CONTRIBUTING.md first.
 
 ## Commands

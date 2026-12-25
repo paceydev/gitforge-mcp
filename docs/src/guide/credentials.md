@@ -92,14 +92,15 @@ too.
 
 Create a personal access token (**Edit profile → Access → Personal access
 tokens**), or a project access token under the project's settings, with the
-scope `read_api`.
+scope `read_api`, or `api` to change anything.
 
 What the token can do also depends on your role in the project:
 
 | Role | Needed for |
 |---|---|
 | *Reporter* | CI and merge requests of a private project |
-| *Maintainer* | the project's runners, and the jobs waiting for them |
+| *Developer* | opening merge requests, and cancelling, retrying and starting pipelines. Merging too, unless the target branch is protected against it |
+| *Maintainer* | the project's runners and the jobs waiting for them, and its settings, protected branches and webhooks |
 
 A public project's CI and merge requests can be read without a token,
 except for reviews.

@@ -17,7 +17,7 @@ use gitforge_mcp::secret::Secret;
 use gitforge_mcp::server::GitforgeServer;
 
 /// An MCP server for CI, pull requests and repository settings on Gitea,
-/// Forgejo and GitHub. Without a subcommand it serves MCP over stdio.
+/// Forgejo, GitHub and GitLab. Without a subcommand it serves MCP over stdio.
 #[derive(Parser)]
 #[command(version, about)]
 struct Cli {

@@ -7,16 +7,21 @@
 //! - CI is pipelines, not workflow runs. `ci` says what that changes, and
 //!   which pipelines are a commit's CI at all.
 //! - A pull request is a merge request, known by its `iid` in the project.
+//!   How it merges is the project's setting, not the caller's choice.
 //! - Access is a level (Developer 30, Maintainer 40), from the project or
 //!   from a group above it.
 //! - The version endpoint takes a sign-in, so anonymously a self-managed
 //!   server's version is unknown. gitlab.com is always current.
 
 mod ci;
+mod control;
+mod hooks;
 mod jobs;
 mod pulls;
 mod reviews;
 mod runners;
+mod settings;
+mod write;
 
 use serde::Deserialize;
 use url::Url;
@@ -191,8 +196,6 @@ struct ProjectBody {
     permissions: Option<PermissionsBody>,
     /// `disabled`, `private` or `enabled`; sent only to those signed in.
     builds_access_level: Option<String>,
-    #[serde(default)]
-    only_allow_merge_if_pipeline_succeeds: bool,
 }
 
 #[derive(Deserialize)]
@@ -334,94 +337,92 @@ impl Forge for Gitlab {
 
     async fn create_pull_request(
         &self,
-        _repo: &RepoRef,
-        _new: &NewPullRequest,
+        repo: &RepoRef,
+        new: &NewPullRequest,
     ) -> Result<PullRequest, ApiError> {
-        unsupported("opening merge requests")
+        self.pulls_create(repo, new).await
     }
 
     async fn merge_pull_request(
         &self,
-        _repo: &RepoRef,
-        _number: u64,
-        _style: MergeStyle,
-        _head_sha: &str,
-        _delete_branch: bool,
+        repo: &RepoRef,
+        number: u64,
+        style: MergeStyle,
+        head_sha: &str,
+        delete_branch: bool,
     ) -> Result<(), ApiError> {
-        unsupported("merging")
+        self.pulls_merge(repo, number, style, head_sha, delete_branch)
+            .await
     }
 
     async fn schedule_merge(
         &self,
-        _repo: &RepoRef,
-        _number: u64,
-        _style: MergeStyle,
-        _head_sha: &str,
-        _delete_branch: bool,
+        repo: &RepoRef,
+        number: u64,
+        style: MergeStyle,
+        head_sha: &str,
+        delete_branch: bool,
     ) -> Result<(), ApiError> {
-        unsupported("scheduling a merge")
+        self.pulls_schedule_merge(repo, number, style, head_sha, delete_branch)
+            .await
     }
 
-    async fn cancel_scheduled_merge(
-        &self,
-        _repo: &RepoRef,
-        _number: u64,
-    ) -> Result<bool, ApiError> {
-        unsupported("cancelling a scheduled merge")
+    async fn cancel_scheduled_merge(&self, repo: &RepoRef, number: u64) -> Result<bool, ApiError> {
+        self.pulls_cancel_scheduled_merge(repo, number).await
     }
 
-    async fn cancel_run(&self, _repo: &RepoRef, _run: &Run) -> Result<(), ApiError> {
-        unsupported("cancelling pipelines")
+    async fn cancel_run(&self, repo: &RepoRef, run: &Run) -> Result<(), ApiError> {
+        self.ci_cancel(repo, run).await
     }
 
     async fn rerun(
         &self,
-        _repo: &RepoRef,
-        _run: &Run,
-        _failed_only: bool,
+        repo: &RepoRef,
+        run: &Run,
+        failed_only: bool,
     ) -> Result<Vec<String>, ApiError> {
-        unsupported("retrying pipelines")
+        self.ci_retry(repo, run, failed_only).await
     }
 
     async fn dispatch(
         &self,
-        _repo: &RepoRef,
-        _workflow: &str,
-        _git_ref: &str,
-        _inputs: &serde_json::Map<String, serde_json::Value>,
+        repo: &RepoRef,
+        workflow: &str,
+        git_ref: &str,
+        inputs: &serde_json::Map<String, serde_json::Value>,
     ) -> Result<Dispatched, ApiError> {
-        unsupported("starting pipelines")
+        self.ci_start(repo, workflow, git_ref, inputs).await
     }
 
     async fn repo_settings(
         &self,
-        _repo: &RepoRef,
+        repo: &RepoRef,
     ) -> Result<serde_json::Map<String, serde_json::Value>, ApiError> {
-        unsupported("reading project settings")
+        self.settings_repo(repo).await
     }
 
-    async fn branch_rules(&self, _repo: &RepoRef) -> Result<Vec<Item>, ApiError> {
-        unsupported("reading protected branches")
+    async fn branch_rules(&self, repo: &RepoRef) -> Result<Vec<Item>, ApiError> {
+        self.settings_rules(repo).await
     }
 
-    async fn webhooks(&self, _repo: &RepoRef) -> Result<Vec<Item>, ApiError> {
-        unsupported("reading webhooks")
+    async fn webhooks(&self, repo: &RepoRef) -> Result<Vec<Item>, ApiError> {
+        self.settings_hooks(repo).await
     }
 
-    async fn apply_setting(&self, _repo: &RepoRef, _op: &Op) -> Result<Done, ApiError> {
-        unsupported("changing project settings")
+    async fn apply_setting(&self, repo: &RepoRef, op: &Op) -> Result<Done, ApiError> {
+        self.settings_apply(repo, op).await
     }
 
-    async fn test_webhook(&self, _repo: &RepoRef, _id: u64) -> Result<(), ApiError> {
-        unsupported("testing webhooks")
+    async fn test_webhook(&self, repo: &RepoRef, id: u64) -> Result<(), ApiError> {
+        self.settings_test_hook(repo, id).await
     }
 
     async fn webhook_deliveries(
         &self,
-        _repo: &RepoRef,
-        _id: u64,
-        _limit: u32,
+        repo: &RepoRef,
+        id: u64,
+        limit: u32,
     ) -> Result<Vec<Delivery>, ApiError> {
-        unsupported("reading webhook deliveries")
+        self.settings_deliveries(repo, id, limit).await
     }
 }

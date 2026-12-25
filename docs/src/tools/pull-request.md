@@ -27,7 +27,7 @@ Only the actions your forge and access allow are offered. With `--read-only`, on
 | `head` | `create` | The branch with the changes, already pushed. Default: the checkout's current branch. |
 | `base` | `create` | The branch to merge into. Default: the repository's default branch. |
 | `title`, `body` | `create` | The title and description. |
-| `style` | `merge`, `merge_when_ready` | `merge` (default), `rebase`, `rebase-merge`, `squash` or `fast-forward-only`, as the repository allows. On GitHub: `merge`, `squash`, `rebase`. |
+| `style` | `merge`, `merge_when_ready` | `merge` (default), `rebase`, `rebase-merge`, `squash` or `fast-forward-only`, as the repository allows. On GitHub: `merge`, `squash`, `rebase`. On GitLab: the project's own method, or `squash`. |
 | `expected_head_sha` | `merge`, `merge_when_ready` | The head commit you reviewed, from `get`. Refused if the branch has moved since. Strongly recommended. |
 | `delete_branch` | `merge`, `merge_when_ready` | Delete the head branch afterwards. Default false. |
 | `require_ci` | `merge` | Refuse unless CI on the head passed. Default true. |
@@ -53,8 +53,6 @@ reviews, resolved comments, and reviews with nothing to read, such as an
 approval without a comment. `include_resolved: true` lists them too.
 Replying to or resolving comments isn't supported yet. On GitLab, a comment
 without a `path` is a thread on the merge request as a whole.
-
-GitLab's merge requests can only be read so far: `list`, `get` and `reviews`.
 
 With write access, more actions:
 
@@ -89,6 +87,8 @@ With write access, more actions:
 
   Once scheduled, the forge merges whatever the head is when the checks
   pass, so commits pushed in the meantime are merged too once their checks
-  pass. `action: "cancel_auto_merge"` cancels a scheduled merge
+  pass. GitLab instead cancels the schedule when commits are pushed, and
+  waits for the whole pipeline without the base branch having to require it.
+  `action: "cancel_auto_merge"` cancels a scheduled merge
   (`cancelled: false` if none was scheduled). Follow the checks with
   `ci_wait`, and see whether it merged with `get`.

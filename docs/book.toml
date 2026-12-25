@@ -1,6 +1,6 @@
 [book]
 title = "gitforge-mcp"
-description = "An MCP server for CI, pull requests and repository settings on Gitea, Forgejo and GitHub."
+description = "An MCP server for CI, pull requests and repository settings on Gitea, Forgejo, GitHub and GitLab."
 language = "en"
 src = "src"
 

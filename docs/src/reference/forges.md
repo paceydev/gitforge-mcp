@@ -9,17 +9,17 @@ The local contract suite checks version gates against Gitea and Forgejo API desc
 | CI runs: list and read | 1.25 | 12 | ✓ | 17 (pipelines) |
 | CI jobs per run | 1.25 | 16 | ✓ (each job's latest attempt) | 17 (with child pipelines' jobs) |
 | Job logs | 1.25 | 16 (with ranged reads for a cheap tail) | ✓ (once the job has finished) | 17 |
-| Cancel a run | 28 | 16 | ✓ | not yet |
-| Rerun a run, or its failed jobs | 1.26 | 17 (failed jobs one at a time) | ✓ | not yet |
-| Dispatch a workflow | 1.24 | 9 | ✓ (names the run it started on github.com and Enterprise Server 3.21+) | not yet |
+| Cancel a run | 28 | 16 | ✓ | 17 |
+| Rerun a run, or its failed jobs | 1.26 | 17 (failed jobs one at a time) | ✓ | 17 (failed jobs only) |
+| Dispatch a workflow | 1.24 | 9 | ✓ (names the run it started on github.com and Enterprise Server 3.21+) | 17 (inputs from 18.1, before that variables) |
 | Runner availability (repo admin) | 1.24 | 15 | ✓ (self-hosted runners; GitHub-hosted ones aren't listed) | 17 (Maintainer; every runner the project can use) |
 | Job timings for estimates | 1.25 | 9 (approximate before 17) | ✓ | 17 |
 | CI outside the forge, from commit statuses | ✓ | ✓ | ✓ (and check runs) | counted in the pipeline it was posted to |
-| Pull requests | ✓ | ✓ | ✓ | read: 17 |
-| Merge once checks pass | ✓ | ✓ | ✓ (if the repository allows auto-merge) | not yet |
+| Pull requests | ✓ | ✓ | ✓ | 17 |
+| Merge once checks pass | ✓ | ✓ | ✓ (if the repository allows auto-merge) | 17 |
 | [Repository Actions secrets and variables](../tools/actions-config.md) (repo admin, Actions enabled) | ✓ | ✓ | ✓ (sealed secrets) | not yet |
-| Repository settings, branch protection, webhooks (repo admin) | ✓ | ✓ | ✓ (classic branch protection) | not yet |
-| Webhook delivery history | — | — | ✓ | not yet |
+| Repository settings, branch protection, webhooks (repo admin) | ✓ | ✓ | ✓ (classic branch protection) | 17 |
+| Webhook delivery history | — | — | ✓ | 17.3 |
 
 For Woodpecker, everything above that it has (jobs with steps, logs,
 cancel, rerun of a whole pipeline, dispatch, agents) needs 3.0 or later; the
@@ -59,8 +59,7 @@ GitHub differs from Gitea and Forgejo in a few ways an agent may notice:
 
 ## GitLab
 
-GitLab can be read, not yet changed. gitlab.com works as it is, and
-GitLab 17.0 or later with `kind = "gitlab"` in the
+gitlab.com works as it is, and GitLab 17.0 or later with `kind = "gitlab"` in the
 [configuration](../guide/configuration.md). A project in nested groups is
 named by its whole path (`acme/platform/widgets`).
 
@@ -91,3 +90,22 @@ Pull requests here are merge requests, numbered by the number in their URL
 - **Reviews** are put together from approvals, reviewers' requests for
   changes, and threads that can be resolved. Plain comments aren't listed.
 - **Job logs have no steps**, so progress names the running jobs only.
+
+Changing things differs too:
+
+- **How a merge request merges is the project's setting.** Each project has
+  one method (`merge`, `rebase-merge` or `fast-forward-only`), and may allow
+  or require squashing. Any other `style` is refused, naming the ones that
+  work. So is a merge GitLab wouldn't make, with the reason: missing
+  approvals, open threads, a draft, a rebase it needs.
+- **A project with merge trains** takes no immediate merge, which would skip
+  the train. Use `merge_when_ready` while the pipeline runs.
+- **A scheduled merge always waits for the whole pipeline**, whether or not
+  the project requires one to pass. Pushing more commits cancels it.
+- **Only failed and cancelled jobs can be run again.** `rerun_failed` retries
+  the pipelines that have some, child pipelines included. GitLab retries the
+  jobs allowed to fail along with them. There is no `rerun`: `dispatch`
+  starts a new pipeline.
+- **`dispatch` needs no `workflow`.** `inputs` are the pipeline's inputs from
+  GitLab 18.1, and CI/CD variables before that, or where the server doesn't
+  tell its version.

@@ -13,8 +13,12 @@ pub enum Kind {
     Text,
     Flag,
     Count,
+    /// One of these.
+    Choice(&'static [&'static str]),
     /// A list of strings.
     Texts,
+    /// A list of a webhook's events, by the forge's own names.
+    Events,
     /// A list of merge styles, kept in one order.
     Styles,
     Style,
@@ -29,14 +33,22 @@ pub enum On {
     /// Gitea and Forgejo.
     GiteaFamily,
     Github,
+    Gitlab,
+    AllButGithub,
+    AllButGitlab,
 }
 
 impl On {
     pub fn includes(self, kind: ForgeKind) -> bool {
-        match self {
-            On::Every => true,
-            On::GiteaFamily => matches!(kind, ForgeKind::Gitea | ForgeKind::Forgejo),
-            On::Github => matches!(kind, ForgeKind::Github),
+        match kind {
+            ForgeKind::Gitea | ForgeKind::Forgejo => {
+                matches!(
+                    self,
+                    On::Every | On::GiteaFamily | On::AllButGithub | On::AllButGitlab
+                )
+            }
+            ForgeKind::Github => matches!(self, On::Every | On::Github | On::AllButGitlab),
+            ForgeKind::Gitlab => matches!(self, On::Every | On::Gitlab | On::AllButGithub),
         }
     }
 }
@@ -68,34 +80,48 @@ const fn secret(name: &'static str, on: On) -> Field {
     }
 }
 
+/// Who can use a part of a GitLab project: nobody, its members, or everyone
+/// who can see it.
+const GITLAB_ACCESS: Kind = Kind::Choice(&["disabled", "private", "enabled"]);
+
 pub const GENERAL: &[Field] = &[
     field("description", Kind::Text, On::Every),
-    field("website", Kind::Text, On::Every),
+    field("website", Kind::Text, On::AllButGitlab),
     field("default_branch", Kind::Text, On::Every),
-    field("private", Kind::Flag, On::Every),
-    field("has_issues", Kind::Flag, On::Every),
-    field("has_wiki", Kind::Flag, On::Every),
+    field("private", Kind::Flag, On::AllButGitlab),
+    field("has_issues", Kind::Flag, On::AllButGitlab),
+    field("has_wiki", Kind::Flag, On::AllButGitlab),
+    field(
+        "visibility",
+        Kind::Choice(&["private", "internal", "public"]),
+        On::Gitlab,
+    ),
+    field("issues_access", GITLAB_ACCESS, On::Gitlab),
+    field("wiki_access", GITLAB_ACCESS, On::Gitlab),
 ];
 
 pub const MERGE: &[Field] = &[
     field("allowed_styles", Kind::Styles, On::Every),
-    field("default_style", Kind::Style, On::GiteaFamily),
+    field("default_style", Kind::Style, On::AllButGithub),
     field("delete_branch_after_merge", Kind::Flag, On::Every),
     field("allow_auto_merge", Kind::Flag, On::Github),
+    field("require_passing_pipeline", Kind::Flag, On::Gitlab),
+    field("require_resolved_threads", Kind::Flag, On::Gitlab),
 ];
 
 /// A branch protection rule. `pattern` names it.
 pub const RULE: &[Field] = &[
     field("pattern", Kind::Text, On::Every),
     field("require_pull_request", Kind::Flag, On::Every),
-    field("required_approvals", Kind::Count, On::Every),
-    field("dismiss_stale_approvals", Kind::Flag, On::Every),
-    field("required_checks", Kind::Texts, On::Every),
-    field("require_up_to_date", Kind::Flag, On::Every),
-    field("require_signed_commits", Kind::Flag, On::Every),
-    field("push_allowlist", Kind::Allowlist, On::Every),
+    field("required_approvals", Kind::Count, On::AllButGitlab),
+    field("dismiss_stale_approvals", Kind::Flag, On::AllButGitlab),
+    field("required_checks", Kind::Texts, On::AllButGitlab),
+    field("require_up_to_date", Kind::Flag, On::AllButGitlab),
+    field("require_signed_commits", Kind::Flag, On::AllButGitlab),
+    field("push_allowlist", Kind::Allowlist, On::AllButGitlab),
     field("enforce_admins", Kind::Flag, On::Github),
     field("block_on_rejected_reviews", Kind::Flag, On::GiteaFamily),
+    field("allow_force_push", Kind::Flag, On::Gitlab),
 ];
 
 /// A webhook. `id` names it, and the forge gives it.
@@ -103,12 +129,33 @@ pub const HOOK: &[Field] = &[
     field("id", Kind::Count, On::Every),
     field("type", Kind::Text, On::GiteaFamily),
     field("url", Kind::Text, On::Every),
-    field("content_type", Kind::Text, On::Every),
-    field("events", Kind::Texts, On::Every),
-    field("active", Kind::Flag, On::Every),
-    field("branch_filter", Kind::Text, On::GiteaFamily),
+    field("content_type", Kind::Text, On::AllButGitlab),
+    field("events", Kind::Events, On::Every),
+    field("active", Kind::Flag, On::AllButGitlab),
+    field("branch_filter", Kind::Text, On::AllButGithub),
     secret("secret", On::Every),
     secret("authorization_header", On::GiteaFamily),
+];
+
+/// The events a GitLab webhook can be sent. GitLab ignores a name it
+/// doesn't know, so they are checked here.
+pub const GITLAB_EVENTS: [&str; 16] = [
+    "push",
+    "tag_push",
+    "issues",
+    "confidential_issues",
+    "merge_requests",
+    "note",
+    "confidential_note",
+    "job",
+    "pipeline",
+    "wiki_page",
+    "deployment",
+    "releases",
+    "milestone",
+    "feature_flag",
+    "resource_access_token",
+    "resource_deploy_token",
 ];
 
 pub fn fields(section: Section) -> &'static [Field] {
@@ -204,13 +251,15 @@ pub fn check(field: &Field, value: &Value, kind: ForgeKind) -> Result<Value, Str
             .as_u64()
             .map(|n| json!(n))
             .ok_or_else(|| "should be a whole number, 0 or more".into()),
+        Kind::Choice(of) => value
+            .as_str()
+            .filter(|v| of.contains(v))
+            .map(|v| json!(v))
+            .ok_or_else(|| format!("should be one of {}", of.join(", "))),
         // Order means nothing in a list of events or checks; sorted, two
         // lists with the same entries compare equal.
-        Kind::Texts => texts(value).map(|mut t| {
-            t.sort();
-            t.dedup();
-            json!(t)
-        }),
+        Kind::Texts => sorted_texts(value),
+        Kind::Events => events(value, kind),
         Kind::Style => one_style(value, kind).map(|s| json!(s.as_forge())),
         Kind::Styles => styles(value, kind),
         Kind::Allowlist => allowlist(value),
@@ -227,6 +276,30 @@ fn texts(value: &Value) -> Result<Vec<String>, String> {
                 .ok_or_else(|| "should be a list of strings".to_owned())
         })
         .collect()
+}
+
+fn sorted_texts(value: &Value) -> Result<Value, String> {
+    let mut t = texts(value)?;
+    t.sort();
+    t.dedup();
+    Ok(json!(t))
+}
+
+fn events(value: &Value, kind: ForgeKind) -> Result<Value, String> {
+    let unknown = match kind {
+        // They refuse an event they don't have.
+        ForgeKind::Gitea | ForgeKind::Forgejo | ForgeKind::Github => None,
+        ForgeKind::Gitlab => texts(value)?
+            .into_iter()
+            .find(|e| !GITLAB_EVENTS.contains(&e.as_str())),
+    };
+    match unknown {
+        Some(event) => Err(format!(
+            "{kind} has no event {event}; there are {}",
+            GITLAB_EVENTS.join(", ")
+        )),
+        None => sorted_texts(value),
+    }
 }
 
 fn one_style(value: &Value, kind: ForgeKind) -> Result<MergeStyle, String> {

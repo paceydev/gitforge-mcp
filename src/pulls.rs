@@ -112,7 +112,8 @@ pub struct NewPullRequest {
 
 /// What a branch's protection says about status checks: whether merging
 /// into it waits for them, and which. A scheduled merge waits only for
-/// these, so without them the forge merges at once, CI or not.
+/// these, so without them the forge merges at once, CI or not. GitLab's
+/// always waits for the whole pipeline.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 pub struct StatusChecks {
     /// Merging needs the head's status checks to pass.

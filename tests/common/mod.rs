@@ -3,6 +3,7 @@
 #![allow(dead_code)]
 
 pub mod forge;
+pub mod gitlab;
 
 use std::path::Path;
 use std::process::Command as StdCommand;

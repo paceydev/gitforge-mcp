@@ -1,6 +1,6 @@
 # gitforge-mcp
 
-An MCP server that lets coding agents work with CI, pull requests, Actions configuration and repository settings on Gitea, Forgejo and GitHub, and read them on GitLab, offering only the tools that will work there.
+An MCP server that lets coding agents work with CI, pull requests, Actions configuration and repository settings on Gitea, Forgejo, GitHub and GitLab, offering only the tools that will work there.
 
 <div class="hero-actions">
 <a class="hero-button primary" href="guide/getting-started.html">Get started</a>
