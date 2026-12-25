@@ -5,7 +5,8 @@
 //! 1. an environment variable: `GITFORGE_TOKEN_<HOST>` (or the host's
 //!    `token_env`), plus `GH_TOKEN` and `GITHUB_TOKEN` for github.com, and
 //!    `GH_ENTERPRISE_TOKEN` and `GITHUB_ENTERPRISE_TOKEN` for GitHub
-//!    Enterprise Server, as the GitHub CLI reads them;
+//!    Enterprise Server, as the GitHub CLI reads them, and `GITLAB_TOKEN`
+//!    for gitlab.com;
 //! 2. the OS keyring (macOS Keychain, Windows Credential Manager, Secret
 //!    Service on Linux), under service `gitforge-mcp` and the host's name,
 //!    as `gitforge-mcp auth set <host>` stores it;
@@ -21,7 +22,7 @@ use tokio::process::Command;
 
 use crate::config::{CredentialSource, HostConfig};
 use crate::secret::Secret;
-use crate::version::ForgeKind;
+use crate::version::{ForgeKind, GITLAB_COM};
 
 /// The keyring service name every entry is stored under.
 pub const KEYRING_SERVICE: &str = "gitforge-mcp";
@@ -29,7 +30,7 @@ pub const KEYRING_SERVICE: &str = "gitforge-mcp";
 #[derive(Debug, Clone)]
 pub enum Credential {
     /// An access token. Gitea and Forgejo take it as `token <value>`,
-    /// GitHub as `Bearer <value>`.
+    /// GitHub and GitLab as `Bearer <value>`.
     Token(Secret),
     /// A username and password (or token as password), from a git
     /// credential helper. Sent as HTTP Basic auth.
@@ -73,6 +74,11 @@ fn is_github(host: &str, config: &HostConfig) -> bool {
     host.eq_ignore_ascii_case("github.com") || config.kind == Some(ForgeKind::Github)
 }
 
+/// The GitLab CLI's variable. It holds one token, for whichever server
+/// that CLI is signed in to, so it is read only for gitlab.com: another
+/// server must not be sent it on a guess.
+const GITLAB_COM_VAR: &str = "GITLAB_TOKEN";
+
 /// The environment variables checked for `host`'s token, in order.
 pub fn env_vars(host: &str, config: &HostConfig) -> Vec<String> {
     let mut vars = vec![
@@ -87,6 +93,8 @@ pub fn env_vars(host: &str, config: &HostConfig) -> Vec<String> {
     } else if is_github(host, config) {
         vars.push("GH_ENTERPRISE_TOKEN".into());
         vars.push("GITHUB_ENTERPRISE_TOKEN".into());
+    } else if host.eq_ignore_ascii_case(GITLAB_COM) {
+        vars.push(GITLAB_COM_VAR.into());
     }
     vars
 }
@@ -375,6 +383,10 @@ mod tests {
                 "GH_ENTERPRISE_TOKEN",
                 "GITHUB_ENTERPRISE_TOKEN"
             ]
+        );
+        assert_eq!(
+            env_vars("gitlab.com", &HostConfig::default()),
+            ["GITFORGE_TOKEN_GITLAB_COM", "GITLAB_TOKEN"]
         );
         assert_eq!(
             env_vars("git.example.com", &HostConfig::default()),

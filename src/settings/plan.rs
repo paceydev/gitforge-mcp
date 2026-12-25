@@ -176,7 +176,7 @@ fn check_rule(
     pattern: &str,
 ) -> Result<(), String> {
     match kind {
-        ForgeKind::Github => return Ok(()),
+        ForgeKind::Github | ForgeKind::Gitlab => return Ok(()),
         ForgeKind::Gitea | ForgeKind::Forgejo => {}
     }
     let value = |k: &str| {

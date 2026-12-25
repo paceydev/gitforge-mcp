@@ -31,7 +31,7 @@ credentials = ["env", "keyring", "git-credential"]
 
 | Key | Meaning | Default |
 |---|---|---|
-| `kind` | `gitea`, `forgejo` or `github`. Skips detection. Required for GitHub Enterprise Server, which can't be told apart by asking. | asked when the server starts |
+| `kind` | `gitea`, `forgejo`, `github` or `gitlab`. Skips detection. Required for GitHub Enterprise Server and a self-managed GitLab, which can't be told apart by asking. | asked when the server starts |
 | `base_url` | The forge's web address, when the git remote doesn't give it: an SSH remote whose web server isn't `https://<host>`, one on another port, or a forge served under a path. | from the remote |
 | `token_env` | Read the token from this variable instead. | `GITFORGE_TOKEN_<HOST>` |
 | `credentials` | Which sources to try, in order: `env`, `keyring`, `gh` (GitHub hosts only), `git-credential`. | `env`, `keyring`, `git-credential`; GitHub hosts add `gh` before `git-credential` |
@@ -40,6 +40,9 @@ A repository on Gitea, Forgejo or GitHub is `<owner>/<repo>`. In an HTTP
 remote, anything before those two parts is the path the forge is served
 under. In an SSH remote it's refused, unless `base_url` ends in the same
 path: dropping it could name another repository.
+
+A project on GitLab can be in groups inside groups, so its whole path is its
+name. If GitLab is served under a path, include that path in `base_url`.
 
 ### CI hosts
 

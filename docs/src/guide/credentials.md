@@ -10,7 +10,8 @@ order and uses the first that has something:
    `localhost:3000` `GITFORGE_TOKEN_LOCALHOST_3000`. For github.com it
    also reads `GH_TOKEN` and `GITHUB_TOKEN`, and for GitHub Enterprise
    Server `GH_ENTERPRISE_TOKEN` and `GITHUB_ENTERPRISE_TOKEN`, as the GitHub
-   CLI does.
+   CLI does. For gitlab.com it also reads `GITLAB_TOKEN`; for a self-managed
+   GitLab it doesn't, since that token may be another server's.
 2. **The OS keyring**: macOS Keychain, Windows Credential Manager, or the
    Secret Service on Linux. Store a token there with:
 
@@ -25,7 +26,8 @@ order and uses the first that has something:
 4. **git's credential helper**: whatever already lets you `git push` to that
    host over HTTPS. If you can push, this often needs no setup at all. The
    server asks non-interactively, so it never pops up a login window. On
-   GitHub what the helper holds is a token, and it's used as one.
+   GitHub and GitLab what the helper holds has to be a token, and it's used as
+   one.
 
 To see which source a repository would use, run this inside it:
 
@@ -85,3 +87,19 @@ An organisation's runners need an organisation admin, with the
 organisation permission *Self-hosted runners*: read. A classic token with
 `repo` (and `workflow` to dispatch, `admin:repo_hook` for webhooks) works
 too.
+
+## Creating a token (GitLab)
+
+Create a personal access token (**Edit profile → Access → Personal access
+tokens**), or a project access token under the project's settings, with the
+scope `read_api`.
+
+What the token can do also depends on your role in the project:
+
+| Role | Needed for |
+|---|---|
+| *Reporter* | CI and merge requests of a private project |
+| *Maintainer* | the project's runners, and the jobs waiting for them |
+
+A public project's CI and merge requests can be read without a token,
+except for reviews.

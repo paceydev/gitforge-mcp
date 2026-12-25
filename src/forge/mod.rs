@@ -1,12 +1,13 @@
 //! Forge drivers behind one trait.
 //!
 //! The trait speaks in forge-neutral terms (a server, a user, a repository
-//! and what the caller may do there), and GitHub implements it alongside
-//! Gitea and Forgejo from the start, so the shape is not Gitea's with GitHub
-//! bolted on later.
+//! and what the caller may do there), and GitHub and GitLab implement it
+//! alongside Gitea and Forgejo, so the shape is no one forge's with the
+//! others bolted on.
 
 pub mod gitea;
 pub mod github;
+pub mod gitlab;
 pub mod http;
 pub(crate) mod shapes;
 
@@ -247,6 +248,7 @@ macro_rules! delegate {
         match $self {
             AnyForge::Gitea($f) => $call.await,
             AnyForge::Github($f) => $call.await,
+            AnyForge::Gitlab($f) => $call.await,
         }
     };
 }
@@ -255,6 +257,7 @@ macro_rules! delegate {
 pub enum AnyForge {
     Gitea(gitea::GiteaFamily),
     Github(github::Github),
+    Gitlab(gitlab::Gitlab),
 }
 
 impl Forge for AnyForge {
@@ -262,6 +265,7 @@ impl Forge for AnyForge {
         match self {
             AnyForge::Gitea(f) => f.server(),
             AnyForge::Github(f) => f.server(),
+            AnyForge::Gitlab(f) => f.server(),
         }
     }
 
@@ -453,7 +457,7 @@ impl Forge for AnyForge {
 
 /// Works out what runs at `base_url` and returns a driver for it.
 ///
-/// github.com is recognised by name. Otherwise Forgejo answers
+/// github.com and gitlab.com are recognised by name. Otherwise Forgejo answers
 /// `/api/forgejo/v1/version` and Gitea doesn't (404), so that endpoint is
 /// tried first and `/api/v1/version` second. Both requests carry the
 /// credential, because an instance that requires sign-in refuses even the
@@ -464,14 +468,17 @@ pub async fn connect(
     kind: Option<ForgeKind>,
     credential: Option<Credential>,
 ) -> Result<AnyForge, ApiError> {
-    let is_github_com = host.eq_ignore_ascii_case("github.com");
+    let (kind, told_by) = match kind {
+        Some(kind) => (Some(kind), "config"),
+        None => (ForgeKind::of_host(host), "host name"),
+    };
     match kind {
-        Some(ForgeKind::Github) => github::Github::connect(host, base_url, credential, "config")
+        Some(ForgeKind::Github) => github::Github::connect(host, base_url, credential, told_by)
             .await
             .map(AnyForge::Github),
-        None if is_github_com => github::Github::connect(host, base_url, credential, "host name")
+        Some(ForgeKind::Gitlab) => gitlab::Gitlab::connect(host, base_url, credential, told_by)
             .await
-            .map(AnyForge::Github),
+            .map(AnyForge::Gitlab),
         Some(k @ (ForgeKind::Gitea | ForgeKind::Forgejo)) => {
             gitea::GiteaFamily::connect_as(host, base_url, k, credential)
                 .await

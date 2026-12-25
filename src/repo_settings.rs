@@ -126,6 +126,9 @@ fn refused(e: ApiError, session: &Session, section: Section) -> ToolError {
         (ForgeKind::Gitea | ForgeKind::Forgejo, _) => {
             "admin access to the repository, and a token with the write:repository scope"
         }
+        (ForgeKind::Gitlab, _) => {
+            "the Maintainer role in the project, and a token with the api scope"
+        }
     };
     match e {
         ApiError::Refused { .. } => {
@@ -435,6 +438,9 @@ async fn test_webhook(session: &Session, params: &RepoSettingsParams) -> ToolRes
         }
         ForgeKind::Gitea | ForgeKind::Forgejo => {
             "the forge sends a test push delivery; its web UI shows how the receiver answered"
+        }
+        ForgeKind::Gitlab => {
+            "GitLab sent a test push; webhook_deliveries shows how the receiver answered"
         }
     };
     Ok(json!({ "tested": id, "url": url, "note": see }))

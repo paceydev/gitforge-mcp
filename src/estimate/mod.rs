@@ -142,7 +142,7 @@ impl Eta {
         contention: Option<Contention>,
         now: Timestamp,
     ) -> Option<Eta> {
-        if (run.state.is_final() && run.jobs.iter().all(|j| j.state.is_final()))
+        if (run.state.is_final() && !run.jobs.iter().any(ci::Job::is_unfinished))
             || (history.is_none() && queue.is_empty())
         {
             return None;
@@ -158,7 +158,7 @@ impl Eta {
                 .strftime("%Y-%m-%dT%H:%M:%S%.f%:z")
                 .to_string(),
         };
-        let failing = run.jobs.iter().any(|j| j.state.is_failed());
+        let failing = run.jobs.iter().any(ci::Job::is_failure);
         let pass = history.and_then(|h| h.pass);
         let fail = history.and_then(|h| h.fail).filter(|_| !failing);
         let mut summary = describe(elapsed, started, pass, fail);

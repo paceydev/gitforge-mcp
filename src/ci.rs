@@ -11,6 +11,8 @@
 //!   nothing, which is not a pass.
 //! - **A commit status's state is coarse.** A skipped job reports `success`
 //!   and a cancelled one `failure`; the description says which.
+//! - **Not every job counts.** One that is allowed to fail, or that waits for
+//!   someone to start it by hand if they want to, doesn't decide the result.
 //! - **A run's id is not its number.** Endpoints take the id; people and web
 //!   pages use the number. Passing one for the other succeeds and returns an
 //!   unrelated run.
@@ -145,9 +147,13 @@ pub struct Job {
     pub finished_at: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub duration_seconds: Option<i64>,
+    /// The job doesn't decide the result: it failed and is allowed to, or
+    /// it runs only if someone starts it by hand (GitLab).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub optional: bool,
     pub source: Source,
-    /// Where to see the job, for CI outside the forge: its page on that
-    /// system.
+    /// Where to see the job, when that isn't on the run's own repository:
+    /// its page on a CI system outside the forge, or in the fork it ran in.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub url: Option<String>,
     /// The job's steps, in order, while it runs or once it failed; empty
@@ -167,6 +173,21 @@ pub struct Step {
 }
 
 impl Job {
+    /// Whether the result still waits for this job.
+    pub fn is_unfinished(&self) -> bool {
+        !self.state.is_final() && !self.optional
+    }
+
+    /// Whether this job fails the result.
+    pub fn is_failure(&self) -> bool {
+        self.state.is_failed() && !self.optional
+    }
+
+    /// Whether the job ran nothing: skipped, or never started by hand.
+    pub fn ran_nothing(&self) -> bool {
+        self.state == State::Skipped || (self.optional && !self.state.is_final())
+    }
+
     /// Steps worth reporting: a passed or skipped job's steps add bulk and
     /// say nothing.
     pub fn keep_steps(state: State, steps: Vec<Step>) -> Vec<Step> {
@@ -252,14 +273,14 @@ impl Run {
     /// Whether anything in the run is still to finish, so cancelling means
     /// something.
     pub fn is_cancellable(&self) -> bool {
-        !self.state.is_final() || self.jobs.iter().any(|j| !j.state.is_final())
+        !self.state.is_final() || self.jobs.iter().any(Job::is_unfinished)
     }
 
     /// A run still going whose listed jobs are all final has jobs nobody
     /// lists yet (no runner has taken them). Say so with a placeholder, so
     /// the commit can't look finished.
     pub fn add_unlisted_placeholder(&mut self) {
-        if !self.state.is_final() && self.jobs.iter().all(|j| j.state.is_final()) {
+        if !self.state.is_final() && !self.jobs.iter().any(Job::is_unfinished) {
             self.jobs.push(Job {
                 name: "(jobs not yet listed)".into(),
                 state: if self.state == State::Unknown {
@@ -272,6 +293,7 @@ impl Run {
                 started_at: None,
                 finished_at: None,
                 duration_seconds: None,
+                optional: false,
                 source: Source::Run,
                 url: None,
                 steps: Vec::new(),
@@ -303,8 +325,8 @@ pub fn verdict(runs: &[Run]) -> Verdict {
     }
     let jobs: Vec<&Job> = runs.iter().flat_map(|r| &r.jobs).collect();
     let unfinished =
-        runs.iter().any(|r| !r.state.is_final()) || jobs.iter().any(|j| !j.state.is_final());
-    let failed = jobs.iter().any(|j| j.state.is_failed())
+        runs.iter().any(|r| !r.state.is_final()) || jobs.iter().any(|j| j.is_unfinished());
+    let failed = jobs.iter().any(|j| j.is_failure())
         || runs
             .iter()
             .any(|r| r.jobs.is_empty() && r.state.is_failed());
@@ -312,7 +334,7 @@ pub fn verdict(runs: &[Run]) -> Verdict {
         (true, true) => Verdict::Failing,
         (true, false) => Verdict::Pending,
         (false, true) => Verdict::Failure,
-        (false, false) if !jobs.is_empty() && jobs.iter().all(|j| j.state == State::Skipped) => {
+        (false, false) if !jobs.is_empty() && jobs.iter().all(|j| j.ran_nothing()) => {
             Verdict::NothingRan
         }
         (false, false) => Verdict::Success,
@@ -335,10 +357,10 @@ pub fn summarize(runs: &[Run]) -> String {
         State::Success,
         State::Skipped,
     ];
-    let parts: Vec<String> = order
+    let mut parts: Vec<String> = order
         .iter()
         .filter_map(|s| {
-            let n = jobs.iter().filter(|j| j.state == *s).count();
+            let n = jobs.iter().filter(|j| !j.optional && j.state == *s).count();
             (n > 0).then(|| match s {
                 // A skipped job looks like a pass in a count, and on some
                 // branches a skip is a problem: say which ones they were.
@@ -350,12 +372,40 @@ pub fn summarize(runs: &[Run]) -> String {
             })
         })
         .collect();
+    parts.extend(optional_parts(&jobs));
     let runs_part = if runs.len() == 1 {
         "1 run".to_owned()
     } else {
         format!("{} runs", runs.len())
     };
     format!("{runs_part}, {} jobs: {}", jobs.len(), parts.join(", "))
+}
+
+/// The jobs that don't decide the result, said apart so that none passes
+/// for one that does: "1 failed but allowed to (lint)", "2 manual, not
+/// started (deploy, publish)".
+fn optional_parts(jobs: &[&Job]) -> Vec<String> {
+    let named = |failed: bool, what: &str| {
+        let names: Vec<&String> = jobs
+            .iter()
+            .filter(|j| j.optional && j.state.is_failed() == failed)
+            .map(|j| &j.name)
+            .collect();
+        (!names.is_empty()).then(|| {
+            format!(
+                "{} {what} ({})",
+                names.len(),
+                named_or_grouped(names.into_iter())
+            )
+        })
+    };
+    [
+        named(true, "failed but allowed to"),
+        named(false, "manual, not started"),
+    ]
+    .into_iter()
+    .flatten()
+    .collect()
 }
 
 /// Removes the jobs `keep` rejects from `runs`, and says what was removed:
@@ -399,7 +449,8 @@ pub fn progress(runs: &[Run]) -> String {
     if runs.is_empty() {
         return "no CI runs for this commit yet".into();
     }
-    let jobs: Vec<&Job> = runs.iter().flat_map(|r| &r.jobs).collect();
+    let (optional, jobs): (Vec<&Job>, Vec<&Job>) =
+        runs.iter().flat_map(|r| &r.jobs).partition(|j| j.optional);
     let finished: Vec<&&Job> = jobs.iter().filter(|j| j.state.is_final()).collect();
     let counts: Vec<String> = [
         State::Success,
@@ -443,6 +494,7 @@ pub fn progress(runs: &[Run]) -> String {
     parts.extend(named("waiting", &|j: &Job| j.name.clone(), &|s| {
         matches!(s, State::Waiting | State::Blocked | State::Unknown)
     }));
+    parts.extend(optional_parts(&optional));
     parts.join("; ")
 }
 
@@ -665,6 +717,7 @@ pub fn jobs_from_statuses(statuses: &[CommitStatus], number: u64) -> Vec<Job> {
             started_at: None,
             finished_at: None,
             duration_seconds: None,
+            optional: false,
             source: Source::Statuses,
             url: None,
             steps: Vec::new(),
@@ -734,6 +787,7 @@ pub fn external_runs(statuses: &[CommitStatus], sha: &str) -> Vec<Run> {
             duration_seconds: seconds_between(started_at.as_deref(), finished_at.as_deref()),
             started_at,
             finished_at,
+            optional: false,
             source: Source::Statuses,
             url,
             steps: Vec::new(),
@@ -876,6 +930,7 @@ pub fn overlay_tasks(jobs: &mut Vec<Job>, tasks: &[Task], number: u64) {
             started_at: None,
             finished_at: None,
             duration_seconds: None,
+            optional: false,
             source: Source::Task,
             url: None,
             steps: Vec::new(),
@@ -917,6 +972,7 @@ mod tests {
             started_at: None,
             finished_at: None,
             duration_seconds: None,
+            optional: false,
             source: Source::Jobs,
             url: None,
             steps: Vec::new(),
@@ -941,6 +997,39 @@ mod tests {
             jobs,
             external: None,
         }
+    }
+
+    /// An allowed failure, or a manual job nobody has to start.
+    fn optional(name: &str, state: State) -> Job {
+        Job {
+            optional: true,
+            ..job(name, state)
+        }
+    }
+
+    #[test]
+    fn optional_jobs_dont_decide_the_verdict_and_are_said_apart() {
+        use State::*;
+        let done = [run(
+            Success,
+            vec![
+                job("test", Success),
+                optional("lint", Failure),
+                optional("deploy", Blocked),
+            ],
+        )];
+        assert_eq!(verdict(&done), Verdict::Success);
+        let said = "1 success; 1 failed but allowed to (lint); 1 manual, not started (deploy)";
+        assert_eq!(
+            summarize(&done),
+            format!("1 run, 3 jobs: {}", said.replace(';', ","))
+        );
+        // A manual job on its own ran nothing, so it isn't a pass.
+        let waiting = [run(Success, vec![optional("deploy", Blocked)])];
+        assert_eq!(verdict(&waiting), Verdict::NothingRan);
+        // Another job's failure still counts.
+        let failed = vec![optional("lint", Failure), job("test", Failure)];
+        assert_eq!(verdict(&[run(Failure, failed)]), Verdict::Failure);
     }
 
     #[test]
@@ -1106,6 +1195,7 @@ mod tests {
     #[test]
     fn tasks_correct_status_jobs() {
         let mut jobs = vec![Job {
+            optional: false,
             source: Source::Statuses,
             url: None,
             steps: Vec::new(),

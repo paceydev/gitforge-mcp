@@ -10,6 +10,7 @@ pub enum ForgeKind {
     Gitea,
     Forgejo,
     Github,
+    Gitlab,
 }
 
 /// How a forge lays out the paths of its repositories.
@@ -22,9 +23,21 @@ pub enum RepoPaths {
 }
 
 impl ForgeKind {
+    /// The forge at `host`, for the public ones known by name.
+    pub fn of_host(host: &str) -> Option<ForgeKind> {
+        [
+            ("github.com", ForgeKind::Github),
+            (GITLAB_COM, ForgeKind::Gitlab),
+        ]
+        .into_iter()
+        .find(|(name, _)| host.eq_ignore_ascii_case(name))
+        .map(|(_, kind)| kind)
+    }
+
     pub fn repo_paths(self) -> RepoPaths {
         match self {
             ForgeKind::Gitea | ForgeKind::Forgejo | ForgeKind::Github => RepoPaths::OwnerRepo,
+            ForgeKind::Gitlab => RepoPaths::Nested,
         }
     }
 }
@@ -35,6 +48,7 @@ impl fmt::Display for ForgeKind {
             ForgeKind::Gitea => "Gitea",
             ForgeKind::Forgejo => "Forgejo",
             ForgeKind::Github => "GitHub",
+            ForgeKind::Gitlab => "GitLab",
         })
     }
 }
@@ -74,6 +88,14 @@ pub const FORGEJO_17: Version = Version::new(17, 0, 0);
 pub const GHES_3_14: Version = Version::new(3, 14, 0);
 /// Workflow dispatch can return the run it started (`return_run_details`).
 pub const GHES_3_21: Version = Version::new(3, 21, 0);
+
+/// GitLab's own public server.
+pub const GITLAB_COM: &str = "gitlab.com";
+/// The oldest GitLab whose API documentation has every endpoint the GitLab
+/// driver reads (checked in that release's doc/api).
+pub const GITLAB_17: Version = Version::new(17, 0, 0);
+/// A pipeline's trigger jobs are at `trigger_jobs`; before, `bridges`.
+pub const GITLAB_19_2: Version = Version::new(19, 2, 0);
 
 /// A server version, compared numerically.
 ///

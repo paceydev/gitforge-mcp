@@ -70,7 +70,7 @@ How a request travels through the server, which module owns each step, and the r
 | `init/` | Connection checks, previews, backups and user-level client registration. |
 | `actions_config.rs`, `actions_config/api.rs` | Source authorization, input validation, paginated listings, secret encryption and writes. |
 | `cache.rs`, `history.rs` | The last good probe, and run history for estimates, on disk. |
-| `forge/` | The `Forge` trait and its drivers: `gitea.rs` (Gitea and Forgejo), `github.rs`, the shared HTTP client and response shapes. |
+| `forge/` | The `Forge` trait and its drivers: `gitea.rs` (Gitea and Forgejo), `github.rs`, `gitlab.rs`, the shared HTTP client and response shapes. |
 | `external/` | CI outside the forge through its own API: `woodpecker.rs`, `jenkins.rs`. |
 | `ci.rs`, `logs.rs`, `runners.rs`, `pulls.rs` | The models every driver returns, and the verdict rules. |
 | `estimate/` | Durations by job set, queue waits, `ci_estimate`'s outlook, and backtesting. |

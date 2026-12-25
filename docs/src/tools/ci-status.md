@@ -8,7 +8,7 @@ The CI verdict for a commit, with every run and job behind it, where CI has got 
 |---|---|
 | `sha` | A commit sha, full or abbreviated. Default: the checkout's `HEAD`. |
 | `branch` | A branch on the forge: its latest commit. |
-| `run` | A run number, as in the forge's run URLs (on GitHub, the run id). |
+| `run` | A run number, as in the forge's run URLs (on GitHub, the run id; on GitLab, the pipeline id). |
 | `jobs` | Which jobs to list: `attention` (default: failed, cancelled and unfinished ones), `all`, or `none`. |
 
 ## How jobs are counted
@@ -45,7 +45,7 @@ instead of reporting a verdict from incomplete results.
 
 | `verdict` | Meaning |
 |---|---|
-| `success` | Every job finished, none failed, and at least one actually ran. |
+| `success` | Every job that counts finished, none failed, and at least one actually ran. |
 | `failure` | Every job finished, and at least one failed or was cancelled. |
 | `failing` | A job has already failed; others are still going. |
 | `pending` | Not finished, nothing failed so far. |
@@ -53,7 +53,9 @@ instead of reporting a verdict from incomplete results.
 | `no_runs` | No CI run for this commit (yet). |
 
 The verdict comes from every run for the commit, not from whichever job
-finished last. A job no runner has taken yet still counts as unfinished. On
+finished last. On GitLab, jobs marked `optional` (allowed to fail, or manual
+with nobody having to start them) don't count towards it: see
+[GitLab](../reference/forges.md#gitlab). A job no runner has taken yet still counts as unfinished. On
 Forgejo before 16, which has no jobs endpoint, jobs come from the commit's
 statuses, corrected by the runner tasks that took them.
 

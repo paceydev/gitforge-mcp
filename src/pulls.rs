@@ -172,6 +172,8 @@ pub struct Review {
 #[derive(Debug, Clone, Serialize)]
 pub struct ReviewComment {
     pub id: u64,
+    /// Empty for a thread on the pull request as a whole (GitLab).
+    #[serde(skip_serializing_if = "String::is_empty")]
     pub path: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub line: Option<u64>,

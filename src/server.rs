@@ -144,7 +144,7 @@ const TASK_POLL_INTERVAL_MS: u64 = 5_000;
 const FIRST_PROBE_TIMEOUT: Duration = Duration::from_secs(15);
 
 const INSTRUCTIONS: &str = "gitforge-mcp works on the git repository this server was started in, \
-on whichever forge its remote points at (Gitea, Forgejo or GitHub). Only tools this forge, its \
+on whichever forge its remote points at (Gitea, Forgejo, GitHub or GitLab). Only tools this forge, its \
 version and your access support are listed. Call forge_context to see which repository and \
 forge this is, who you are signed in as, and why any capability is unavailable. CI tools look at \
 the checkout's HEAD unless given a sha, branch or run number.";
@@ -152,7 +152,7 @@ the checkout's HEAD unless given a sha, branch or run number.";
 /// The same for a server given a repository's URL. It can't name a command
 /// to run in the background: that needs the checkout.
 const INSTRUCTIONS_WITHOUT_CHECKOUT: &str = "gitforge-mcp works on one repository on a forge \
-(Gitea, Forgejo or GitHub), chosen when this server was started. It has no local checkout, so give \
+(Gitea, Forgejo, GitHub or GitLab), chosen when this server was started. It has no local checkout, so give \
 CI tools a sha (all 40 characters), branch or run number, and give pull_request's create a head \
 branch. Only tools this forge, its version and your access support are listed. Call forge_context \
 to see which repository and forge this is, who you are signed in as, and why any capability is \
