@@ -6,119 +6,14 @@
 
 mod common;
 
-use common::forge::{TOKEN, git, token_env};
+use common::forge::TOKEN;
+use common::gitlab::{
+    DEVELOPER, FORK, MAINTAINER, PROJECT, args, commit, detail, fake_gitlab, get, job,
+    merge_request, pipeline, start, with,
+};
 use serde_json::{Value, json};
-use wiremock::matchers::{header, method, path, query_param};
+use wiremock::matchers::{method, path, query_param};
 use wiremock::{Mock, MockServer, ResponseTemplate};
-
-const PROJECT: &str = "/api/v4/projects/acme%2Fplatform%2Fwidgets";
-const FORK: &str = "/api/v4/projects/dev%2Fwidgets";
-const DEVELOPER: u64 = 30;
-const MAINTAINER: u64 = 40;
-
-fn args(v: Value) -> serde_json::Map<String, Value> {
-    v.as_object().cloned().unwrap_or_default()
-}
-
-async fn get(forge: &MockServer, at: &str, body: Value) {
-    Mock::given(method("GET"))
-        .and(path(at))
-        .respond_with(ResponseTemplate::new(200).set_body_json(body))
-        .mount(forge)
-        .await;
-}
-
-/// `body` at `at`, only for a signed-in caller.
-async fn get_signed_in(forge: &MockServer, at: &str, body: Value) {
-    Mock::given(method("GET"))
-        .and(path(at))
-        .and(header("authorization", format!("Bearer {TOKEN}").as_str()))
-        .respond_with(ResponseTemplate::new(200).set_body_json(body))
-        .mount(forge)
-        .await;
-}
-
-/// A GitLab 18.6 holding acme/platform/widgets, where the caller has
-/// `level`, and a checkout of it on `main` with one commit, whose sha is
-/// returned.
-async fn fake_gitlab(dir: &std::path::Path, level: u64) -> (MockServer, String) {
-    let forge = MockServer::start().await;
-    get_signed_in(&forge, "/api/v4/version", json!({ "version": "18.6.1-ee" })).await;
-    get_signed_in(
-        &forge,
-        "/api/v4/user",
-        json!({ "id": 5, "username": "dev" }),
-    )
-    .await;
-    get_signed_in(
-        &forge,
-        PROJECT,
-        json!({
-            "path_with_namespace": "acme/platform/widgets", "default_branch": "main",
-            "visibility": "internal", "archived": false, "builds_access_level": "enabled",
-            "permissions": { "project_access": null, "group_access": { "access_level": level } }
-        }),
-    )
-    .await;
-    common::git_checkout(dir, &format!("{}/acme/platform/widgets.git", forge.uri()));
-    git(dir, &["symbolic-ref", "HEAD", "refs/heads/main"]);
-    git(dir, &["commit", "-q", "--allow-empty", "-m", "one"]);
-    let host = forge.uri().trim_start_matches("http://").to_owned();
-    common::write_config(dir, &format!("[hosts.\"{host}\"]\nkind = \"gitlab\"\n"));
-    let sha = git(dir, &["rev-parse", "HEAD"]);
-    (forge, sha)
-}
-
-async fn start(dir: &std::path::Path, forge: &MockServer) -> common::Client {
-    common::start(dir, &[(token_env(forge).as_str(), TOKEN)]).await
-}
-
-fn pipeline(id: u64, sha: &str, status: &str) -> Value {
-    json!({
-        "id": id, "iid": 3, "sha": sha, "ref": "main", "status": status, "source": "push",
-        "web_url": format!("https://gitlab.example.com/acme/platform/widgets/-/pipelines/{id}"),
-        "started_at": "2026-11-09T10:00:00.000Z", "finished_at": "2026-11-09T10:05:00.000Z"
-    })
-}
-
-fn with(mut body: Value, fields: Value) -> Value {
-    for (k, v) in fields.as_object().unwrap() {
-        body[k] = v.clone();
-    }
-    body
-}
-
-fn job(id: u64, name: &str, status: &str) -> Value {
-    json!({
-        "id": id, "name": name, "status": status, "allow_failure": false,
-        "started_at": "2026-11-09T10:00:00.000Z", "finished_at": "2026-11-09T10:02:00.000Z",
-        "web_url": format!("https://gitlab.example.com/acme/platform/widgets/-/jobs/{id}")
-    })
-}
-
-/// The pipelines GitLab lists for `sha`, and the merge requests it is in.
-async fn commit(forge: &MockServer, sha: &str, pipelines: Vec<Value>, requests: Value) {
-    Mock::given(method("GET"))
-        .and(path(format!("{PROJECT}/pipelines")))
-        .and(query_param("sha", sha))
-        .respond_with(ResponseTemplate::new(200).set_body_json(pipelines))
-        .mount(forge)
-        .await;
-    get(
-        forge,
-        &format!("{PROJECT}/repository/commits/{sha}/merge_requests"),
-        requests,
-    )
-    .await;
-}
-
-/// A pipeline read alone, with its jobs and trigger jobs.
-async fn detail(forge: &MockServer, project: &str, body: Value, jobs: Value, triggers: Value) {
-    let at = format!("{project}/pipelines/{}", body["id"]);
-    get(forge, &at, body).await;
-    get(forge, &format!("{at}/jobs"), jobs).await;
-    get(forge, &format!("{at}/bridges"), triggers).await;
-}
 
 /// `ci_status` for a commit whose one pipeline has `status` and `jobs`.
 async fn status_of(status: &str, jobs: Value) -> Value {
@@ -134,7 +29,7 @@ async fn status_of(status: &str, jobs: Value) -> Value {
 }
 
 #[tokio::test]
-async fn a_nested_project_is_found_and_only_reads_are_offered() {
+async fn a_nested_project_is_found_with_the_tools_its_access_allows() {
     let dir = tempfile::tempdir().unwrap();
     let (forge, _) = fake_gitlab(dir.path(), MAINTAINER).await;
     let client = start(dir.path(), &forge).await;
@@ -149,26 +44,21 @@ async fn a_nested_project_is_found_and_only_reads_are_offered() {
     assert_eq!(
         tools,
         [
+            "ci_control",
             "ci_estimate",
             "ci_logs",
             "ci_runners",
             "ci_status",
             "ci_wait",
             "forge_context",
-            "pull_request"
+            "pull_request",
+            "repo_settings"
         ]
     );
-    let refused = common::try_call(
-        &client,
-        "pull_request",
-        args(json!({ "action": "merge", "number": 1 })),
-    )
-    .await
-    .unwrap_err();
-    assert!(
-        refused.contains("doesn't support it there yet"),
-        "{refused}"
-    );
+    let refused = common::try_call(&client, "actions_config", args(json!({})))
+        .await
+        .unwrap_err();
+    assert!(refused.contains("not available"), "{refused}");
     assert!(!report.to_string().contains(TOKEN));
     client.cancel().await.unwrap();
 }
@@ -447,16 +337,6 @@ async fn a_forks_pipeline_is_read_from_the_fork() {
     let logs = common::call(&client, "ci_logs", Default::default()).await;
     assert!(logs.to_string().contains("it broke"), "{logs}");
     client.cancel().await.unwrap();
-}
-
-fn merge_request(iid: u64, state: &str, updated: &str) -> Value {
-    json!({
-        "iid": iid, "title": "Add widgets", "state": state, "draft": false,
-        "author": { "username": "dev" }, "source_branch": "topic", "target_branch": "main",
-        "sha": "f".repeat(40), "detailed_merge_status": "not_approved", "has_conflicts": false,
-        "labels": ["ready"], "updated_at": updated,
-        "web_url": format!("https://gitlab.example.com/acme/platform/widgets/-/merge_requests/{iid}")
-    })
 }
 
 #[tokio::test]

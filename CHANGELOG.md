@@ -8,7 +8,8 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
-- Read GitLab: pipelines, jobs, logs, duration estimates, runners, merge requests and their reviews, on gitlab.com and on GitLab 17.0 or later (set `kind = "gitlab"` for its host). Projects in nested groups work. Nothing on GitLab can be changed yet.
+- Read GitLab: pipelines, jobs, logs, duration estimates, runners, merge requests and their reviews, on gitlab.com and on GitLab 17.0 or later (set `kind = "gitlab"` for its host). Projects in nested groups work.
+- Change GitLab: open, merge and auto-merge merge requests; cancel pipelines, retry their failed jobs and start new ones; and plan, apply and revert project settings, protected branches and webhooks. CI/CD variables aren't supported yet.
 - Mark CI jobs that don't decide the result `optional`, on GitLab: those allowed to fail, and manual jobs nobody has to start.
 
 ### Fixed

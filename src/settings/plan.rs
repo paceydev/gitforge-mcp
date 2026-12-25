@@ -6,6 +6,7 @@ use serde_json::{Map, Value, json};
 
 use super::fields::{self, check_all, without_secrets};
 use super::{Done, Item, Op, Section, State};
+use crate::pulls::MergeStyle;
 use crate::version::ForgeKind;
 
 /// What a change comes to.
@@ -56,6 +57,10 @@ fn plan_values(
             }
         }
     }
+    match kind {
+        ForgeKind::Gitlab => settle_styles(current, &mut set)?,
+        ForgeKind::Gitea | ForgeKind::Forgejo | ForgeKind::Github => {}
+    }
     let mut planned = Planned::default();
     if set.is_empty() {
         planned
@@ -65,6 +70,37 @@ fn plan_values(
         planned.ops.push(Op::SetRepo { fields: set });
     }
     Ok(planned)
+}
+
+/// A GitLab project merges one way, and may squash too. Allowed styles that
+/// don't fit that are refused, and the default always goes with them: one
+/// GitLab setting holds both.
+fn settle_styles(current: &Map<String, Value>, set: &mut Map<String, Value>) -> Result<(), String> {
+    if !set.contains_key("allowed_styles") && !set.contains_key("default_style") {
+        return Ok(());
+    }
+    let after = |k: &str| set.get(k).or_else(|| current.get(k)).cloned();
+    let allowed = after("allowed_styles").unwrap_or_default();
+    let allowed = allowed.as_array().cloned().unwrap_or_default();
+    let squash = json!(MergeStyle::Squash.as_forge());
+    let methods: Vec<&Value> = allowed.iter().filter(|s| **s != squash).collect();
+    if methods.len() > 1 {
+        return Err(
+            "`allowed_styles`: a GitLab project merges one way: pass one of merge, rebase-merge and \
+             fast-forward-only, with or without squash, or only squash"
+                .into(),
+        );
+    }
+    let default = after("default_style").filter(|d| allowed.contains(d));
+    if default.is_none() && set.contains_key("default_style") {
+        return Err("`default_style` has to be one of the allowed styles".into());
+    }
+    if let Some(default) = default.or_else(|| allowed.first().cloned())
+        && set.contains_key("allowed_styles")
+    {
+        set.insert("default_style".into(), default);
+    }
+    Ok(())
 }
 
 /// The keys `changes` may have for a list section.
@@ -246,6 +282,9 @@ fn plan_hooks(
             .map(|(k, v)| (k.clone(), v.clone()))
             .collect();
         let mut fields = differing(item, without_secrets(Section::Webhooks, checked));
+        planned
+            .notes
+            .extend(forgets_secret(kind, id, &fields, &secrets));
         fields.extend(secrets);
         if fields.is_empty() {
             planned
@@ -274,6 +313,27 @@ fn plan_hooks(
     Ok(planned)
 }
 
+/// What a new URL does to a webhook's secret on GitLab, which keeps the
+/// secret from going to a receiver it wasn't meant for.
+fn forgets_secret(
+    kind: ForgeKind,
+    id: u64,
+    fields: &Map<String, Value>,
+    secrets: &Map<String, Value>,
+) -> Option<String> {
+    let forgets = match kind {
+        ForgeKind::Gitlab => fields.contains_key("url"),
+        ForgeKind::Gitea | ForgeKind::Forgejo | ForgeKind::Github => false,
+    };
+    let again = if secrets.contains_key("secret") {
+        "revert would leave it without one"
+    } else {
+        "if it has one, pass `secret` too; revert can't bring it back either"
+    };
+    forgets
+        .then(|| format!("webhook {id}: GitLab forgets the secret when the URL changes: {again}"))
+}
+
 /// A webhook to create, checked, with the defaults filled in: JSON, on
 /// push, active.
 fn new_hook(hook: &Map<String, Value>, kind: ForgeKind) -> Result<Map<String, Value>, String> {
@@ -293,7 +353,12 @@ fn new_hook(hook: &Map<String, Value>, kind: ForgeKind) -> Result<Map<String, Va
         ("active", json!(true)),
     ];
     for (k, v) in defaults {
-        fields.entry(k).or_insert(v);
+        if fields::HOOK
+            .iter()
+            .any(|f| f.name == k && f.on.includes(kind))
+        {
+            fields.entry(k).or_insert(v);
+        }
     }
     Ok(fields)
 }
@@ -313,8 +378,11 @@ pub fn describe(section: Section, state: &State, op: &Op) -> Vec<Value> {
                     State::Values(v) => v.get(k).cloned().unwrap_or(Value::Null),
                     State::Items(_) => Value::Null,
                 };
-                json!({ "field": k, "from": from, "to": to })
+                (k, from, to)
             })
+            // One can go along with another that changes.
+            .filter(|(_, from, to)| from != *to)
+            .map(|(k, from, to)| json!({ "field": k, "from": from, "to": to }))
             .collect(),
         Op::CreateRule { fields, .. } => vec![json!({
             "rule": fields.get("pattern"), "change": "create", "to": fields,

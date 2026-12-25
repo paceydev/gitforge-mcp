@@ -1,6 +1,6 @@
 # gitforge-mcp
 
-An MCP server that lets coding agents check CI, investigate failures, work with pull requests, manage repository settings and configure Actions secrets and variables on **GitHub**, **Gitea** and **Forgejo**. It also connects to **Woodpecker** and **Jenkins** for CI running outside the forge, and reads CI and merge requests on **GitLab**.
+An MCP server that lets coding agents check CI, investigate failures, work with pull requests, manage repository settings and configure Actions secrets and variables on **GitHub**, **Gitea**, **Forgejo** and **GitLab** (without secrets and variables there). It also connects to **Woodpecker** and **Jenkins** for CI running outside the forge.
 
 It works with the Git checkout you open in your agent, detects the forge and its version, and offers tools according to the capabilities and permissions it finds. One executable works with Claude Code, Codex and other MCP clients.
 

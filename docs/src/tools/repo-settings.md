@@ -4,8 +4,8 @@ Show and change a repository's settings, merge options, branch protection and we
 
 ## Sections
 
-A repository's settings, for its admins, in four sections under names
-every forge shares:
+A repository's settings, for its admins, in four sections under shared
+names. On Gitea, Forgejo and GitHub:
 
 | Section | Fields |
 |---|---|
@@ -13,6 +13,15 @@ every forge shares:
 | `merge` | `allowed_styles`, `delete_branch_after_merge`; `default_style` (Gitea, Forgejo); `allow_auto_merge` (GitHub) |
 | `branch_protection` | rules by `pattern`: `require_pull_request`, `required_approvals`, `dismiss_stale_approvals`, `required_checks`, `require_up_to_date`, `require_signed_commits`, `push_allowlist`; `block_on_rejected_reviews` (Gitea, Forgejo); `enforce_admins` (GitHub) |
 | `webhooks` | by `id`: `url`, `content_type`, `events`, `active`, and the write-only `secret`; `type`, `branch_filter` and the write-only `authorization_header` (Gitea, Forgejo) |
+
+On GitLab:
+
+| Section | Fields |
+|---|---|
+| `general` | `description`, `default_branch`, `visibility` (`private`, `internal`, `public`), `issues_access` and `wiki_access` (`disabled`, `private` for members only, `enabled`) |
+| `merge` | `allowed_styles`, `default_style`, `delete_branch_after_merge`, `require_passing_pipeline`, `require_resolved_threads` |
+| `branch_protection` | protected branches by `pattern`: `require_pull_request` (nobody may push), `allow_force_push` |
+| `webhooks` | by `id`: `url`, `events`, `branch_filter`, and the write-only `secret` |
 
 ## Actions
 
@@ -23,9 +32,9 @@ every forge shares:
 | `apply` | Makes the planned change, refusing if the section changed since the plan; returns a `revert` when read-back succeeds | admin, write |
 | `revert` | Undoes an apply when its post-apply fingerprint matches; returns a `revert` when read-back succeeds | admin, write |
 | `test_webhook` | Has the forge send a webhook a test delivery (a ping on GitHub) | admin, write |
-| `webhook_deliveries` | A webhook's recent deliveries and how the receiver answered | admin; GitHub only |
+| `webhook_deliveries` | A webhook's recent deliveries and how the receiver answered | admin; GitHub, and GitLab from 17.3 |
 
-Read-only mode keeps `get` and `plan`, plus `webhook_deliveries` on GitHub. Manage repository Actions secrets and variables with [`actions_config`](actions-config.md).
+Read-only mode keeps `get` and `plan`, plus `webhook_deliveries` on GitHub and GitLab. Manage repository Actions secrets and variables with [`actions_config`](actions-config.md).
 
 ## A change, step by step
 
@@ -85,6 +94,15 @@ GitHub it's who may push at all, and a rule's `pattern` must be the name of
 an existing branch: classic branch protection has no wildcards, and
 rulesets aren't supported. Gitea and Forgejo don't list a webhook's
 deliveries in their API.
+
+On GitLab a project merges one way, so `allowed_styles` is one of `merge`,
+`rebase-merge` and `fast-forward-only`, with or without `squash`, or only
+`squash`. `default_style` says whether squashing is ticked to begin with.
+Changing `require_pull_request` on a branch already protected needs GitLab
+Premium: on Free, GitLab ignores that part, and the reply says it wasn't
+done. Approval rules aren't covered. GitLab forgets a webhook's secret when
+its `url` changes, so pass `secret` along with it. It lists deliveries of
+the last 7 days, without saying when each was sent.
 
 A scope a token lacks can't be seen in advance, so a refusal says which
 scope or permission settings need. See [Credentials](../guide/credentials.md).

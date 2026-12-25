@@ -101,8 +101,9 @@ pub(super) fn job_state(status: &str) -> State {
 /// for its jobs.
 struct Member {
     id: u64,
-    /// "deploy / ", for the child the job `deploy` started.
-    prefix: String,
+    parent: Option<u64>,
+    /// "deploy", for the child the job `deploy` started.
+    trigger: Option<String>,
     /// The trigger job may fail, so everything under it may.
     may_fail: bool,
     /// The parent doesn't wait for it.
@@ -114,7 +115,26 @@ struct Member {
     settled: bool,
 }
 
+/// A pipeline of a family, with its own jobs.
+#[derive(Clone)]
+pub(super) struct Listed {
+    pub id: u64,
+    /// The pipeline that started it, unless it is the run's own.
+    pub parent: Option<u64>,
+    /// The parent's job that started it, as it is listed there.
+    pub trigger: Option<String>,
+    pub jobs: Vec<Job>,
+}
+
 impl Member {
+    /// `job` as the family lists it: "deploy / smoke".
+    fn name(&self, job: &str) -> String {
+        match &self.trigger {
+            Some(trigger) => format!("{trigger} / {job}"),
+            None => job.to_owned(),
+        }
+    }
+
     fn optional(&self, job: &JobBody, state: State) -> bool {
         match state {
             State::Failure | State::Cancelled => job.allow_failure || self.may_fail,
@@ -129,7 +149,8 @@ impl Member {
     fn child(&self, trigger: &JobBody, started: &Downstream) -> Member {
         Member {
             id: started.id,
-            prefix: format!("{}{} / ", self.prefix, trigger.name),
+            parent: Some(self.id),
+            trigger: Some(self.name(&trigger.name)),
             may_fail: self.may_fail || trigger.allow_failure,
             unawaited: self.unawaited || trigger.status == "success",
             needs_a_person: started.status == "manual",
@@ -149,11 +170,24 @@ impl Gitlab {
         run: &Run,
     ) -> Result<Vec<Job>, ApiError> {
         let elsewhere = !project.eq_ignore_ascii_case(here);
-        let mut jobs = Vec::new();
+        let family = self.family(project, run, elsewhere).await?;
+        Ok(family.into_iter().flat_map(|listed| listed.jobs).collect())
+    }
+
+    /// The pipeline `run` is and every child pipeline under it, each after
+    /// the one that started it.
+    pub(super) async fn family(
+        &self,
+        project: &str,
+        run: &Run,
+        elsewhere: bool,
+    ) -> Result<Vec<Listed>, ApiError> {
+        let mut listed = Vec::new();
         let mut seen = HashSet::from([run.id]);
         let mut family = vec![Member {
             id: run.id,
-            prefix: String::new(),
+            parent: None,
+            trigger: None,
             may_fail: false,
             unawaited: false,
             needs_a_person: false,
@@ -178,13 +212,17 @@ impl Gitlab {
             }
             bodies.extend(triggers);
             bodies.sort_by_key(|b| b.id);
-            jobs.extend(
-                bodies
+            listed.push(Listed {
+                id: member.id,
+                parent: member.parent,
+                jobs: bodies
                     .into_iter()
-                    .map(|body| into_job(body, &member, elsewhere)),
-            );
+                    .map(|body| into_job(body, &member, elsewhere))
+                    .collect(),
+                trigger: member.trigger,
+            });
         }
-        Ok(jobs)
+        Ok(listed)
     }
 
     fn trigger_jobs(&self) -> &'static str {
@@ -257,7 +295,7 @@ fn into_job(body: JobBody, member: &Member, elsewhere: bool) -> Job {
     let optional = member.optional(&body, state);
     let finished = body.finished_at.filter(|_| state.is_final());
     Job {
-        name: format!("{}{}", member.prefix, body.name),
+        name: member.name(&body.name),
         state,
         // A trigger job has no log and no page of its own.
         job_id: (!body.is_trigger).then_some(body.id),

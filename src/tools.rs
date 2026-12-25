@@ -19,6 +19,7 @@ use crate::logs::{self, Cut};
 use crate::pulls::{
     self, MergeStyle, NewPullRequest, PrState, PullRequest, StateFilter, StatusChecks,
 };
+use crate::version::ForgeKind;
 
 /// A failure the agent should read: returned as a tool error, not a
 /// protocol error, so the message reaches it.
@@ -1333,6 +1334,23 @@ async fn merge_now(
     merged_reply(session, params, pr, after, &mut notes).await
 }
 
+/// The head of a branch that was to go with a merge, or `None` once it has.
+/// GitLab deletes it in the background, a moment after.
+async fn branch_after_merge(session: &Session, branch: &str) -> Result<Option<String>, ApiError> {
+    let mut looks = match session.forge.server().kind {
+        ForgeKind::Gitlab => MERGE_RECHECKS,
+        ForgeKind::Gitea | ForgeKind::Forgejo | ForgeKind::Github => 0,
+    };
+    loop {
+        let head = session.forge.branch_head(&session.repo, branch).await?;
+        if head.is_none() || looks == 0 {
+            return Ok(head);
+        }
+        looks -= 1;
+        tokio::time::sleep(MERGE_RECHECK_PAUSE).await;
+    }
+}
+
 /// The reply for a pull request that has merged, or was meant to: the
 /// merge commit, and whether the branch went.
 async fn merged_reply(
@@ -1345,7 +1363,7 @@ async fn merged_reply(
     // The forge deletes the branch as part of the merge, and says nothing
     // about it: look.
     let branch_deleted = if params.delete_branch && after.state == PrState::Merged {
-        match session.forge.branch_head(&session.repo, &after.head).await {
+        match branch_after_merge(session, &after.head).await {
             Ok(None) => true,
             Ok(Some(_)) => {
                 notes.push(format!(
@@ -1432,12 +1450,20 @@ async fn merge_when_ready(session: &Session, params: &PullRequestParams) -> Tool
         reply["scheduled"] = json!(false);
         return Ok(reply);
     }
-    let mut notes = vec![
+    let when = if session.forge.server().kind.push_cancels_auto_merge() {
+        format!(
+            "the forge merges #{number} once its pipeline passes. If more commits are pushed first, it won't: \
+schedule it again then. cancel_auto_merge stops it"
+        )
+    } else {
         format!(
             "the forge merges #{number} once the checks {base} requires pass. If more commits are pushed first, it \
 merges those once their checks pass: cancel_auto_merge stops it",
             base = pr.base
-        ),
+        )
+    };
+    let mut notes = vec![
+        when,
         format!(
             "ci_wait sha={} follows the checks; get number={number} shows whether it has merged",
             pr.head_sha
@@ -1497,7 +1523,8 @@ pub enum ControlAction {
     Rerun,
     /// Run only a finished run's failed and cancelled jobs again.
     RerunFailed,
-    /// Start a workflow that has a `workflow_dispatch` trigger.
+    /// Start a workflow that has a `workflow_dispatch` trigger, or on GitLab
+    /// a pipeline.
     Dispatch,
 }
 
@@ -1521,7 +1548,8 @@ pub struct CiControlParams {
     /// branch with exactly one run (default: the checkout's HEAD).
     #[serde(flatten)]
     pub target: Target,
-    /// For `dispatch`: the workflow's file name, e.g. `deploy.yml`. On
+    /// For `dispatch`: the workflow's file name, e.g. `deploy.yml`. Not
+    /// needed on GitLab, where a pipeline runs all of `.gitlab-ci.yml`. On
     /// Jenkins, the job, as folder/job (default: the one this repository's
     /// statuses link to).
     pub workflow: Option<String>,
@@ -1529,7 +1557,8 @@ pub struct CiControlParams {
     /// repository's default branch.
     #[serde(rename = "ref")]
     pub git_ref: Option<String>,
-    /// For `dispatch`: the workflow's inputs. On Woodpecker, variables for
+    /// For `dispatch`: the workflow's inputs. On GitLab before 18.1, CI/CD
+    /// variables; on Woodpecker, variables for
     /// the manual pipeline; on Jenkins, the job's build parameters.
     pub inputs: Option<serde_json::Map<String, Value>>,
     /// For `dispatch` where CI runs both on the forge and outside it: `forge`
@@ -1608,6 +1637,7 @@ async fn dispatch(session: &Session, params: &CiControlParams) -> ToolResult {
         .workflow
         .as_deref()
         .filter(|w| !w.trim().is_empty())
+        .or(session.forge.server().kind.only_workflow())
         .ok_or_else(|| ToolError("`dispatch` needs `workflow`, its file name".into()))?;
     let git_ref = params
         .git_ref

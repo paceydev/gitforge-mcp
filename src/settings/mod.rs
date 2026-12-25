@@ -126,13 +126,15 @@ pub struct Done {
     pub created_id: Option<u64>,
 }
 
-/// A webhook delivery, as GitHub lists them.
+/// A webhook delivery.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Delivery {
     pub id: u64,
     pub event: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub action: Option<String>,
+    /// Empty where the forge doesn't say: GitLab.
+    #[serde(skip_serializing_if = "String::is_empty")]
     pub delivered_at: String,
     pub status: String,
     pub status_code: u64,

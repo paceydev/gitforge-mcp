@@ -575,6 +575,7 @@ give an ETA for runs in progress.",
         description = "Change CI: cancel a run that hasn't finished, rerun a finished run (rerun) or only its failed \
 jobs (rerun_failed), or start a workflow_dispatch workflow (dispatch, with workflow, ref and inputs). For cancel and \
 the reruns, name the run with run=<number>, or a sha or branch with exactly one run (default: the checkout's HEAD). \
+On GitLab, dispatch starts a pipeline and needs no workflow. \
 Only the actions this forge's version and your access allow are listed. On Woodpecker, rerun restarts the whole \
 pipeline as a new one and dispatch starts a manual pipeline (inputs become variables). These change CI: act only \
 when the user asked for it.",
@@ -618,7 +619,8 @@ comments on lines of the diff (path, line, diff hunk), by default only what is s
 for the rest). action=create opens one (head defaults to the checkout's branch, base to the default \
 branch). action=merge merges one, refusing if its head moved from expected_head_sha, it conflicts, or (unless \
 require_ci=false) its CI hasn't passed. action=merge_when_ready merges once CI passes: at once if it already has, \
-otherwise the forge merges it when the checks its base branch requires pass (refused if the base requires none); \
+otherwise the forge merges it when the checks its base branch requires pass (refused if the base requires none), \
+or on GitLab its pipeline; \
 cancel_auto_merge cancels that. Only the actions your access allows are listed; create and the merges change the \
 forge, so use them only when the user asked.",
         annotations(read_only_hint = true, open_world_hint = true)
@@ -640,13 +642,14 @@ private, has_issues, has_wiki), merge (allowed_styles, default_style, delete_bra
 branch_protection (rules by pattern: require_pull_request, required_approvals, dismiss_stale_approvals, \
 required_checks, require_up_to_date, require_signed_commits, push_allowlist, and enforce_admins on GitHub or \
 block_on_rejected_reviews on Gitea and Forgejo) and webhooks (by id: url, content_type, events, active, and \
-branch_filter and type on Gitea and Forgejo; secret is write-only). action=get (default) reads one section or all. \
+branch_filter and type on Gitea and Forgejo; secret is write-only). GitLab has fewer and some of its own: get \
+shows them. action=get (default) reads one section or all. \
 To change settings: action=plan with section and changes shows each change (from, to) and a fingerprint; show it \
 to the user; then action=apply with the same section, changes and fingerprint makes it, refusing if the section \
 changed since the plan, and returns a revert object; action=revert with that object undoes it, refusing if the \
 section changed after the apply. Fields already as asked are left alone. A webhook's secret is never shown and \
 can't be restored by revert. action=test_webhook sends a webhook a test delivery; webhook_deliveries lists its \
-recent ones (GitHub). On GitHub, a rule's pattern is an existing branch's name. Only the actions your access \
+recent ones (GitHub, GitLab). On GitHub, a rule's pattern is an existing branch's name. Only the actions your access \
 allows are listed; apply, revert and test_webhook change the repository, so use them only when the user asked.",
         annotations(read_only_hint = true, open_world_hint = true)
     )]

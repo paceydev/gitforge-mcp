@@ -40,6 +40,24 @@ impl ForgeKind {
             ForgeKind::Gitlab => RepoPaths::Nested,
         }
     }
+
+    /// The one workflow a repository can have, where CI isn't split into
+    /// several.
+    pub fn only_workflow(self) -> Option<&'static str> {
+        match self {
+            ForgeKind::Gitea | ForgeKind::Forgejo | ForgeKind::Github => None,
+            ForgeKind::Gitlab => Some(GITLAB_CI),
+        }
+    }
+
+    /// Whether pushing to a pull request cancels a merge scheduled for it.
+    /// Where it doesn't, the forge merges what was pushed.
+    pub fn push_cancels_auto_merge(self) -> bool {
+        match self {
+            ForgeKind::Gitea | ForgeKind::Forgejo | ForgeKind::Github => false,
+            ForgeKind::Gitlab => true,
+        }
+    }
 }
 
 impl fmt::Display for ForgeKind {
@@ -91,9 +109,16 @@ pub const GHES_3_21: Version = Version::new(3, 21, 0);
 
 /// GitLab's own public server.
 pub const GITLAB_COM: &str = "gitlab.com";
+/// The file that configures every pipeline of a project, unless the project
+/// names another.
+pub const GITLAB_CI: &str = ".gitlab-ci.yml";
 /// The oldest GitLab whose API documentation has every endpoint the GitLab
-/// driver reads (checked in that release's doc/api).
+/// driver needs (checked in that release's doc/api).
 pub const GITLAB_17: Version = Version::new(17, 0, 0);
+/// A webhook's deliveries can be listed.
+pub const GITLAB_17_3: Version = Version::new(17, 3, 0);
+/// A pipeline can be started with inputs; before, only variables.
+pub const GITLAB_18_1: Version = Version::new(18, 1, 0);
 /// A pipeline's trigger jobs are at `trigger_jobs`; before, `bridges`.
 pub const GITLAB_19_2: Version = Version::new(19, 2, 0);
 

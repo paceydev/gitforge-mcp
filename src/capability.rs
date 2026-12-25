@@ -13,7 +13,7 @@ use serde::Serialize;
 use crate::site::{Permissions, RepoInfo, ServerInfo};
 use crate::version::{
     CiKind, FORGEJO_9, FORGEJO_11, FORGEJO_12, FORGEJO_15, FORGEJO_16, FORGEJO_17, ForgeKind,
-    GHES_3_14, GITEA_1_24, GITEA_1_25, GITEA_1_26, GITEA_28, GITLAB_17, Version,
+    GHES_3_14, GITEA_1_24, GITEA_1_25, GITEA_1_26, GITEA_28, GITLAB_17, GITLAB_17_3, Version,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize)]
@@ -197,17 +197,18 @@ fn forgejo_support(feature: Feature) -> Support {
 fn gitlab_support(feature: Feature) -> Support {
     use Feature::*;
     match feature {
-        CiRuns | CiJobs | CiLogs | CiJobTimings | CiQueue | CiRunners | PullRequestRead => {
-            Support::Since(GITLAB_17)
-        }
+        CiRuns | CiJobs | CiLogs | CiJobTimings | CiQueue | CiRunners | CiCancel
+        | CiRerunFailed | CiDispatch | PullRequestRead | PullRequestWrite
+        | PullRequestAutoMerge | RepoSettingsRead | RepoSettings => Support::Since(GITLAB_17),
+        WebhookDeliveries => Support::Since(GITLAB_17_3),
+        // A retry runs only what failed or was cancelled.
+        CiRerun => Support::Never,
         // The trace endpoint documents no range.
         CiLogTail => Support::Never,
         // Statuses posted from outside already count in the pipeline they
         // are posted to; the driver doesn't list them.
         CiStatuses => Support::NotYetImplemented,
-        CiCancel | CiRerun | CiRerunFailed | CiDispatch | PullRequestWrite
-        | PullRequestAutoMerge | RepoSettingsRead | RepoSettings | WebhookDeliveries
-        | ActionsConfigRead | ActionsConfigWrite => Support::NotYetImplemented,
+        ActionsConfigRead | ActionsConfigWrite => Support::NotYetImplemented,
     }
 }
 

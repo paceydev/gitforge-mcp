@@ -859,10 +859,10 @@ pub fn settle(run: &mut Run) {
     run.duration_seconds = seconds_between(run.started_at.as_deref(), run.finished_at.as_deref());
 }
 
-/// The jobs of `run` that failed or were cancelled, for rerunning them, or
+/// The jobs that failed `run`, or were cancelled, for rerunning them, or
 /// why there are none.
 pub fn failed_jobs(run: &Run) -> Result<Vec<&Job>, String> {
-    let failed: Vec<&Job> = run.jobs.iter().filter(|j| j.state.is_failed()).collect();
+    let failed: Vec<&Job> = run.jobs.iter().filter(|j| j.is_failure()).collect();
     if failed.is_empty() {
         Err(format!(
             "run {} has no failed or cancelled jobs to rerun",

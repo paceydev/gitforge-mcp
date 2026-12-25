@@ -32,9 +32,9 @@ use crate::ci::{self, Job, Run, RunsOf, Source, State};
 use crate::concurrent::join_all;
 use crate::forge::{ApiError, reaches, segment};
 use crate::remote::RepoRef;
-
 /// The workflow every pipeline is a run of.
-const WORKFLOW: &str = ".gitlab-ci.yml";
+pub(super) use crate::version::GITLAB_CI as WORKFLOW;
+
 /// The sources whose pipelines are a commit's CI. Any other, known or not,
 /// isn't counted: one more kind of agent mustn't turn a commit green.
 const CI_SOURCES: [&str; 9] = [
@@ -386,13 +386,17 @@ impl Gitlab {
     }
 
     pub(super) async fn ci_jobs_of(&self, repo: &RepoRef, run: &Run) -> Result<Vec<Job>, ApiError> {
-        let here = repo.full_name();
-        let project = run
-            .url
+        let project = self.project_of_run(repo, run);
+        self.jobs_in(&repo.full_name(), &project, run).await
+    }
+
+    /// The full path of the project a pipeline ran in: a fork's merge
+    /// request may have its pipelines there.
+    pub(super) fn project_of_run(&self, repo: &RepoRef, run: &Run) -> String {
+        run.url
             .as_deref()
             .and_then(|u| self.project_of(u))
-            .unwrap_or_else(|| here.clone());
-        self.jobs_in(&here, &project, run).await
+            .unwrap_or_else(|| repo.full_name())
     }
 
     pub(super) async fn ci_branch_head(

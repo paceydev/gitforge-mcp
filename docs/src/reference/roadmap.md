@@ -16,8 +16,7 @@ and the [changelog](../development/changelog.md) for release history.
 
 - Validate the WinGet package on Windows x64 and ARM64 before submitting it.
   Use the [Windows ZIP](../guide/getting-started.md#windows) in the meantime.
-- Change things on GitLab as well as read them: merge requests, pipelines,
-  project settings and webhooks.
+- Read and set CI/CD variables on GitLab, and test against a real GitLab.
 - Add publisher signing for Windows and Developer ID signing and notarization for macOS.
 - Extend release support from pull requests and CI through release assets,
   provenance verification and Homebrew updates.
