@@ -13,7 +13,7 @@ use serde::Serialize;
 use crate::site::{Permissions, RepoInfo, ServerInfo};
 use crate::version::{
     CiKind, FORGEJO_9, FORGEJO_11, FORGEJO_12, FORGEJO_15, FORGEJO_16, FORGEJO_17, ForgeKind,
-    GHES_3_14, GITEA_1_24, GITEA_1_25, GITEA_1_26, GITEA_28, Version,
+    GHES_3_14, GITEA_1_24, GITEA_1_25, GITEA_1_26, GITEA_28, GITLAB_17, Version,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize)]
@@ -104,7 +104,6 @@ pub(crate) enum Support {
     Never,
     /// The forge has the API, but gitforge-mcp's driver for it doesn't use
     /// it yet, so nothing that needs it is offered.
-    #[allow(dead_code)] // every forge feature is implemented today; kept for the next one
     NotYetImplemented,
 }
 
@@ -128,6 +127,7 @@ fn support(feature: Feature, kind: ForgeKind) -> Support {
         ForgeKind::Github => github_support(feature),
         ForgeKind::Gitea => gitea_support(feature),
         ForgeKind::Forgejo => forgejo_support(feature),
+        ForgeKind::Gitlab => gitlab_support(feature),
     }
 }
 
@@ -191,6 +191,23 @@ fn forgejo_support(feature: Feature) -> Support {
         }
         // Forgejo has no endpoint for them.
         WebhookDeliveries => Support::Never,
+    }
+}
+
+fn gitlab_support(feature: Feature) -> Support {
+    use Feature::*;
+    match feature {
+        CiRuns | CiJobs | CiLogs | CiJobTimings | CiQueue | CiRunners | PullRequestRead => {
+            Support::Since(GITLAB_17)
+        }
+        // The trace endpoint documents no range.
+        CiLogTail => Support::Never,
+        // Statuses posted from outside already count in the pipeline they
+        // are posted to; the driver doesn't list them.
+        CiStatuses => Support::NotYetImplemented,
+        CiCancel | CiRerun | CiRerunFailed | CiDispatch | PullRequestWrite
+        | PullRequestAutoMerge | RepoSettingsRead | RepoSettings | WebhookDeliveries
+        | ActionsConfigRead | ActionsConfigWrite => Support::NotYetImplemented,
     }
 }
 
@@ -342,8 +359,7 @@ fn evaluate_one(
             ));
         }
         Support::Since(min) => match server.version {
-            // github.com has no version: it is always the newest.
-            None if is_github_com(server) => {}
+            None if is_always_newest(server) => {}
             Some(version) if version < min => {
                 return unavailable(format!(
                     "needs {} {} or later; this server runs {}",
@@ -368,7 +384,12 @@ fn evaluate_one(
         );
     }
     if needs_actions(feature) && repo.actions_enabled == Some(false) {
-        return unavailable("Actions is disabled for this repository".into());
+        return unavailable(match server.kind {
+            ForgeKind::Gitea | ForgeKind::Forgejo | ForgeKind::Github => {
+                "Actions is disabled for this repository".into()
+            }
+            ForgeKind::Gitlab => "CI/CD is turned off for this project".into(),
+        });
     }
     if repo.archived && writes(feature) {
         return unavailable("the repository is archived".into());
@@ -561,10 +582,13 @@ fn ci_reason(
     }
 }
 
-/// github.com reports no version; GitHub Enterprise Server always does, or
-/// says "unknown".
-fn is_github_com(server: &ServerInfo) -> bool {
-    server.kind == ForgeKind::Github && server.version_raw.is_none()
+/// github.com and gitlab.com report no version: they are always the newest.
+/// A server someone runs themselves reports one, or says "unknown".
+fn is_always_newest(server: &ServerInfo) -> bool {
+    match server.kind {
+        ForgeKind::Github | ForgeKind::Gitlab => server.version_raw.is_none(),
+        ForgeKind::Gitea | ForgeKind::Forgejo => false,
+    }
 }
 
 /// Gitea's thresholds before v28 read as 1.x; print them that way.

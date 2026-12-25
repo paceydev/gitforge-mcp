@@ -452,6 +452,7 @@ pub fn to_job(job: &Job, page: &Url, build: &Build, describe: Option<&Describe>)
             .then(|| time_of(build.timestamp + build.duration))
             .flatten(),
         duration_seconds: finished.then_some(build.duration / MILLIS_PER_SECOND),
+        optional: false,
         source: Source::Api,
         url: Some(page.to_string()),
         steps: Job::keep_steps(state, steps),
@@ -1113,6 +1114,7 @@ mod tests {
             started_at: None,
             finished_at: None,
             duration_seconds: None,
+            optional: false,
             source: Source::Statuses,
             url: Some("https://ci.example.com/job/w/job/main/5/display/redirect".into()),
             steps: Vec::new(),

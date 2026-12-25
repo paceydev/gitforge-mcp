@@ -51,7 +51,10 @@ few lines of the diff hunk, and `resolved_by` once resolved. By default it
 lists only what is still open, and counts the rest in `omitted`: dismissed
 reviews, resolved comments, and reviews with nothing to read, such as an
 approval without a comment. `include_resolved: true` lists them too.
-Replying to or resolving comments isn't supported yet.
+Replying to or resolving comments isn't supported yet. On GitLab, a comment
+without a `path` is a thread on the merge request as a whole.
+
+GitLab's merge requests can only be read so far: `list`, `get` and `reviews`.
 
 With write access, more actions:
 

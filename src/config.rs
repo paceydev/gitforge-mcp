@@ -2,7 +2,7 @@
 //!
 //! ```toml
 //! [hosts."git.example.com"]
-//! kind = "gitea"                    # skip detection: gitea, forgejo or github
+//! kind = "gitea"                    # skip detection: gitea, forgejo, github or gitlab
 //! base_url = "https://git.example.com"
 //! token_env = "EXAMPLE_FORGE_TOKEN" # read the token from this variable
 //! credentials = ["env", "keyring", "git-credential"]  # sources, in order
@@ -78,7 +78,9 @@ impl CiHostConfig {
 #[serde(deny_unknown_fields)]
 pub struct HostConfig {
     /// Skip detection and treat the host as this kind of forge. Required for
-    /// GitHub Enterprise Server, which cannot be told apart by probing.
+    /// GitHub Enterprise Server, which cannot be told apart by probing, and
+    /// for a self-managed GitLab, whose nested project paths have to be read
+    /// before the server is asked anything.
     pub kind: Option<ForgeKind>,
     /// The forge's web root, when the git remote doesn't give it (SSH
     /// remotes, or a web server on another port).

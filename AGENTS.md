@@ -1,7 +1,8 @@
 # Notes for coding agents
 
 gitforge-mcp is a Rust MCP server (rmcp 3.x, stdio) for CI, pull requests and
-repository settings on Gitea, Forgejo and GitHub. Read CONTRIBUTING.md first.
+repository settings on Gitea, Forgejo and GitHub, and reads on GitLab. Read
+CONTRIBUTING.md first.
 
 ## Commands
 
@@ -14,7 +15,7 @@ repository settings on Gitea, Forgejo and GitHub. Read CONTRIBUTING.md first.
 
 - `src/remote.rs` binds to a repository: a checkout's git remote, or a URL without a checkout (`RepoSource`).
 - `src/auth.rs` finds credentials: env, keyring, git credential helper.
-- `src/forge/` has the drivers: `gitea.rs` (Gitea and Forgejo), `github.rs`, and the `Forge` trait in `mod.rs`.
+- `src/forge/` has the drivers: `gitea.rs` (Gitea and Forgejo), `github.rs`, `gitlab.rs`, and the `Forge` trait in `mod.rs`.
 - `src/forge/gitea/ci.rs` reads CI runs, jobs, logs, runners and pull requests from Gitea and Forgejo, whose Actions APIs differ.
 - `src/ci.rs` holds the CI model and verdict rules; `src/logs.rs`, `src/runners.rs` and `src/pulls.rs` the rest of the model.
 - `src/forge/gitea/write.rs` holds the writes: pull requests, cancel, rerun, dispatch.

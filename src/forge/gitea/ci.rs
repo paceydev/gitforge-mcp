@@ -697,6 +697,7 @@ impl ForgejoJob {
             duration_seconds: ci::seconds_between(started.as_deref(), finished.as_deref()),
             started_at: started,
             finished_at: finished,
+            optional: false,
             source: Source::Jobs,
             url: None,
             steps: Job::keep_steps(state, steps.iter().map(ForgejoStep::to_step).collect()),

@@ -46,11 +46,14 @@ overlap.
 **`doubled_up`** means some runners are running several of the pool's jobs
 at once: a runner with a capacity above one, or several runners on one
 machine. It's the only sign of an overloaded machine the forges give; none
-of them reports a runner's CPU, memory or load. On Gitea, GitHub and
+of them reports a runner's CPU, memory or load. On Gitea, GitHub, GitLab and
 Woodpecker each running job names its runner, so it's counted. On Forgejo it
 shows as more jobs running than busy runners, and is claimed only when every
 runner scope could be read: a runner the credential can't see could be the
 one running the extra jobs.
+
+On GitLab a runner's labels are its tags. `(untagged)` stands for a job without
+tags, and for a runner that takes such jobs. A paused runner counts as offline.
 
 What each forge gives:
 
@@ -59,6 +62,7 @@ What each forge gives:
 | Forgejo 11+ | owner and instance scopes | no | no |
 | Gitea 1.25+ | owner and instance scopes | yes | yes |
 | GitHub | no: jobs are listed only per repository | yes | yes |
+| GitLab | no: jobs are listed only per project | yes | when it was created |
 | Woodpecker | the whole server's queue | yes | no |
 | Jenkins | not yet | not yet | not yet |
 

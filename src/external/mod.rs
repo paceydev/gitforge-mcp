@@ -761,6 +761,7 @@ mod tests {
                     started_at: None,
                     finished_at: None,
                     duration_seconds: None,
+                    optional: false,
                     source: Source::Statuses,
                     url: Some(u.to_string()),
                     steps: Vec::new(),

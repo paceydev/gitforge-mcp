@@ -48,7 +48,7 @@ pub enum RemoteError {
     #[error("remote URL {0} does not end in <owner>/<repo>")]
     NoOwnerRepo(String),
     #[error(
-        "remote URL {remote} names a nested repository path ({path}), but a repository on Gitea, Forgejo or GitHub is <owner>/<repo>; if the forge is served under a path, set `base_url` for its host in the config file"
+        "remote URL {remote} names a nested repository path ({path}), but a repository on Gitea, Forgejo or GitHub is <owner>/<repo>; if the forge is served under a path, set `base_url` for its host in the config file, and if it is GitLab, set `kind = \"gitlab\"`"
     )]
     NestedPath { remote: String, path: String },
     #[error("could not run git: {0}")]
@@ -159,6 +159,7 @@ impl RemoteUrl {
     pub fn repo(&self, host: &HostConfig) -> Result<RepoRef, RemoteError> {
         let paths = host
             .kind
+            .or_else(|| ForgeKind::of_host(&self.host))
             .map_or(RepoPaths::OwnerRepo, ForgeKind::repo_paths);
         self.repo_laid_out(paths, host.base_url.as_ref())
     }
@@ -469,6 +470,13 @@ mod tests {
             repo("git@git.example.com:widgets.git", &HostConfig::default()),
             Err(RemoteError::NoOwnerRepo(_))
         ));
+    }
+
+    #[test]
+    fn gitlab_com_is_known_to_nest_without_being_told() {
+        let url = RemoteUrl::parse("git@gitlab.com:group/sub/widgets.git").unwrap();
+        let repo = url.repo(&HostConfig::default()).unwrap();
+        assert_eq!(repo.full_name(), "group/sub/widgets");
     }
 
     #[test]

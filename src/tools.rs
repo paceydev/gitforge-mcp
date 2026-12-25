@@ -47,7 +47,8 @@ pub struct Target {
     pub sha: Option<String>,
     /// A branch on the forge: its latest commit is used.
     pub branch: Option<String>,
-    /// A run number, as in the forge's run URLs (on GitHub, the run id).
+    /// A run number, as in the forge's run URLs (on GitHub, the run
+    /// id; on GitLab, the pipeline id).
     /// Where the forge runs no CI of its own, the pipeline number on the CI
     /// system outside it (Woodpecker).
     pub run: Option<u64>,
@@ -646,9 +647,9 @@ impl JobsShown {
         let omitted = match self {
             JobsShown::All => return None,
             JobsShown::None => ci::drop_jobs(runs, |_| false),
-            JobsShown::Attention => ci::drop_jobs(runs, |j| {
-                !matches!(j.state, ci::State::Success | ci::State::Skipped)
-            }),
+            JobsShown::Attention => {
+                ci::drop_jobs(runs, |j| j.state.is_failed() || j.is_unfinished())
+            }
         };
         (!omitted.is_empty()).then(|| format!("{omitted}: pass jobs=\"all\" to list them"))
     }
@@ -1215,7 +1216,7 @@ async fn has_ci(session: &Session, base: &str) -> bool {
 /// Pull request `number`, asked for again while the forge hasn't settled
 /// whether it can merge: Gitea and Forgejo work it out in the background
 /// and report `false` until they have, so a pull request opened a moment
-/// ago looks conflicted, and GitHub reports `null` until it has.
+/// ago looks conflicted, and GitHub and GitLab don't say until they have.
 async fn settled_pr(session: &Session, number: u64) -> Result<PullRequest, ToolError> {
     let mut pr = get_pr(session, number).await?;
     for _ in 0..MERGE_RECHECKS {

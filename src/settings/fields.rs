@@ -125,6 +125,7 @@ pub fn styles_on(kind: ForgeKind) -> &'static [MergeStyle] {
     use MergeStyle::*;
     match kind {
         ForgeKind::Github => &[Merge, Rebase, Squash],
+        ForgeKind::Gitlab => &[Merge, RebaseMerge, Squash, FastForwardOnly],
         ForgeKind::Gitea | ForgeKind::Forgejo => {
             &[Merge, Rebase, RebaseMerge, Squash, FastForwardOnly]
         }
