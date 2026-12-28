@@ -105,3 +105,60 @@ jobs:
           fi
           gh release upload "$RELEASE_TAG" dist/* --clobber
           gh release edit "$RELEASE_TAG" --draft=false --latest
+
+  cargo:
+    needs: publish
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install 1.100.1 --profile minimal
+      - name: Check package before authentication
+        run: |
+          python3 scripts/release/notices.py
+          test -z "$(git status --porcelain)"
+          cargo +1.100.1 package --locked --allow-dirty --no-verify
+          archive="target/package/gitforge-mcp-${GITHUB_REF_NAME#v}.crate"
+          tar -xOf "$archive" --wildcards '*/THIRD-PARTY-NOTICES.txt' | cmp - THIRD-PARTY-NOTICES.txt
+          tar -xOf "$archive" --wildcards '*/README.md' | grep -F "mcp-name: io.github.${GITHUB_REPOSITORY,,}"
+      - uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1
+        id: auth
+      - run: cargo +1.100.1 publish --locked --allow-dirty --no-verify
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
+
+  registry:
+    needs: cargo
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Generate MCP metadata and wait for crates.io
+        run: |
+          python3 scripts/release/registry.py > server.json
+          url="https://crates.io/api/v1/crates/gitforge-mcp/${GITHUB_REF_NAME#v}/readme"
+          for attempt in {1..24}; do
+            if curl -fsSL -A "gitforge-mcp ($GITHUB_SERVER_URL/$GITHUB_REPOSITORY)" -H 'Accept: text/html' "$url" |
+              grep -F "mcp-name: io.github.${GITHUB_REPOSITORY,,}"; then
+              exit 0
+            fi
+            sleep 10
+          done
+          exit 1
+      - name: Publish to the MCP Registry
+        run: |
+          curl -fsSL https://github.com/modelcontextprotocol/registry/releases/download/v1.8.47/mcp-publisher_linux_amd64.tar.gz -o publisher.tar.gz
+          echo '3c85748eb18d1cc31b12c306e50cecf5a5b61eb8e501e57732cea5f361648917  publisher.tar.gz' | sha256sum -c -
+          tar xzf publisher.tar.gz mcp-publisher
+          ./mcp-publisher login github-oidc
+          ./mcp-publisher publish
