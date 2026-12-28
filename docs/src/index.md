@@ -14,7 +14,7 @@ points at and what that forge's version supports, and offers **only the
 tools that will work there**. Claude Code, Codex and any other MCP client
 can use it.
 
-> **Release 0.2.5** is available through Homebrew and as native downloads for macOS, Linux and Windows on x64 and ARM64. See [Getting started](guide/getting-started.md) for installation and verification.
+> **Release 0.2.6** adds GitLab pipelines, merge requests and project settings. See [Getting started](guide/getting-started.md) for installation and verification.
 
 ## What it does
 

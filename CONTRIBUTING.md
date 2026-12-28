@@ -71,3 +71,15 @@ for anything a user would notice.
 Feature pull requests target `develop`. Release pull requests promote `develop` to `main`. Keep feature changes focused so the maintainer can squash each accepted pull request into one commit. Explain the problem, the resulting behavior, and how you verified the change. Include contract results for adapter changes and update the corresponding documentation.
 
 AI assistance is welcome. Disclose material assistance in your pull request and describe the review and verification you performed. The contributor submitting the change is responsible for understanding it and checking its behavior, security and licensing. This project was developed with substantial assistance from Claude Code and Codex.
+
+## Publishing to the MCP Registry
+
+Configure crates.io Trusted Publishing for this repository and `release.yml`.
+Keep the visible `mcp-name` in the README. HTML comments disappear on crates.io.
+Preview the entry with Python 3.11+ using
+`GITHUB_REF_NAME=v$(cargo +1.100.1 pkgid | cut -d# -f2) python3 scripts/release/registry.py`.
+
+After the tagged build publishes the native archives, the Cargo job checks the
+notices and publishes the crate. The registry job waits for its rendered README
+and authenticates with GitHub OIDC. If only registry publication fails, check
+the registry for that version before rerunning just the failed job.
