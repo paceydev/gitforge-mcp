@@ -21,6 +21,7 @@ fn server_for(url: &str) -> GitforgeServer {
             source: RepoSource::Url(url.to_owned()),
             config_path: None,
             read_only: false,
+            client: None,
         },
         Cache::disabled(),
     )

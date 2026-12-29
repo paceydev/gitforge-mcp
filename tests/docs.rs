@@ -318,11 +318,14 @@ fn toml_blocks(text: &str) -> Vec<String> {
 fn config_examples_are_valid_config() {
     let mut checked = 0;
     for path in all_pages() {
-        // Client configs (Codex's) are TOML too; only ours have [hosts.
-        // or [ci. sections.
+        // Client configs (Codex's) are TOML too; only ours have [hosts.,
+        // [ci. or [http sections.
         let ours = toml_blocks(&page(&path)).into_iter().filter(|t| {
-            t.lines()
-                .any(|l| l.starts_with("[hosts.") || l.starts_with("[ci."))
+            t.lines().any(|l| {
+                ["[hosts.", "[ci.", "[http"]
+                    .iter()
+                    .any(|s| l.starts_with(s))
+            })
         });
         for toml in ours {
             let parsed = Config::parse(&toml);

@@ -1,4 +1,5 @@
 use std::io::{IsTerminal, Read};
+use std::net::SocketAddr;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
@@ -9,9 +10,13 @@ use tracing_subscriber::EnvFilter;
 
 use gitforge_mcp::auth;
 use gitforge_mcp::cache::Cache;
+use gitforge_mcp::capability::Grant;
 use gitforge_mcp::config::{CONFIG_ENV, Config};
 use gitforge_mcp::config_report::{self, Given, Process};
 use gitforge_mcp::context::{Options, Status};
+use gitforge_mcp::http::plan::{Plan, Single};
+use gitforge_mcp::http::token::TokenHash;
+use gitforge_mcp::http::{self, Http};
 use gitforge_mcp::remote::RepoSource;
 use gitforge_mcp::run_ref::RunRef;
 use gitforge_mcp::secret::Secret;
@@ -54,6 +59,15 @@ struct Target {
 enum Command {
     /// Serve MCP over stdio (the default).
     Serve,
+    /// Serve MCP over HTTP, for clients that can't start a program here.
+    /// Serves what [http] in the config file sets up, or with --repo one
+    /// repository to this machine.
+    Http {
+        #[command(subcommand)]
+        command: Option<HttpCommand>,
+        #[command(flatten)]
+        args: HttpArgs,
+    },
     /// Print what forge_context would report for this repository, as JSON.
     Context,
     /// Guide client setup, check credentials and test the forge connection.
@@ -144,6 +158,27 @@ enum Command {
     },
 }
 
+#[derive(clap::Args)]
+struct HttpArgs {
+    /// Serve this repository (its URL) at /mcp, on this machine only, to
+    /// clients with the token in GITFORGE_MCP_HTTP_TOKEN.
+    #[arg(long, value_name = "URL")]
+    repo: Option<String>,
+    /// With --repo: what clients may do beyond reading CI and pull requests.
+    #[arg(long, value_enum, value_delimiter = ',', requires = "repo")]
+    allow: Vec<Grant>,
+    /// The address and port to listen on. Defaults to 127.0.0.1:8750.
+    #[arg(long, value_name = "ADDRESS")]
+    listen: Option<SocketAddr>,
+}
+
+#[derive(Subcommand)]
+enum HttpCommand {
+    /// Make a client token. Prints the token to stdout, and to stderr the
+    /// hash of it that the config file needs. Stores neither.
+    Token,
+}
+
 #[derive(Subcommand)]
 enum SecretCommand {
     Set {
@@ -167,15 +202,6 @@ enum AuthCommand {
 
 #[tokio::main]
 async fn main() -> ExitCode {
-    // stdout carries the MCP protocol; diagnostics go to stderr only.
-    tracing_subscriber::fmt()
-        .with_writer(std::io::stderr)
-        .with_env_filter(
-            EnvFilter::try_from_env(config_report::LOG_ENV)
-                .unwrap_or_else(|_| EnvFilter::new(config_report::DEFAULT_LOG)),
-        )
-        .init();
-
     let matches = match Cli::command().try_get_matches() {
         Ok(matches) => matches,
         Err(e) => return usage(&e),
@@ -184,6 +210,7 @@ async fn main() -> ExitCode {
         Ok(cli) => cli,
         Err(e) => return usage(&e),
     };
+    start_logging(cli.command.as_ref());
     if cli.licenses {
         #[cfg(has_notices)]
         {
@@ -208,6 +235,10 @@ async fn main() -> ExitCode {
     }
     let result = match cli.command.unwrap_or(Command::Serve) {
         Command::Serve => serve(&cli.target).await,
+        Command::Http { command, args } => match command {
+            Some(HttpCommand::Token) => http_token(),
+            None => serve_http(&cli.target, &matches, args).await,
+        },
         Command::Context => print_context(&cli.target).await,
         Command::Init { client, dry_run } => {
             gitforge_mcp::init::run(
@@ -280,6 +311,7 @@ fn options(target: &Target) -> Options {
         },
         config_path: target.config.clone().or_else(Config::default_path),
         read_only: target.read_only,
+        client: None,
     }
 }
 
@@ -288,6 +320,111 @@ async fn serve(target: &Target) -> anyhow::Result<ExitCode> {
     let service = server.serve(stdio()).await?;
     service.waiting().await?;
     Ok(ExitCode::SUCCESS)
+}
+
+/// stdout carries the MCP protocol; diagnostics go to stderr only.
+fn start_logging(command: Option<&Command>) {
+    let default_log = match command {
+        Some(Command::Http { .. }) => config_report::HTTP_LOG,
+        _ => config_report::DEFAULT_LOG,
+    };
+    tracing_subscriber::fmt()
+        .with_writer(std::io::stderr)
+        .with_ansi(std::io::stderr().is_terminal())
+        .with_env_filter(
+            EnvFilter::try_from_env(config_report::LOG_ENV)
+                .unwrap_or_else(|_| EnvFilter::new(default_log)),
+        )
+        .init();
+}
+
+/// Holds the token a client has to give, with `http --repo`.
+const HTTP_TOKEN_ENV: &str = "GITFORGE_MCP_HTTP_TOKEN";
+
+fn http_token() -> anyhow::Result<ExitCode> {
+    let token = http::token::generate();
+    let hash = TokenHash::of(token.expose()).hex();
+    eprintln!(
+        "Give the client this token; it isn't stored and won't be shown again. In the config \
+file, under [http.clients.<name>]:\n\n  token_sha256 = \"{hash}\"\n"
+    );
+    println!("{}", token.expose());
+    Ok(ExitCode::SUCCESS)
+}
+
+async fn serve_http(
+    target: &Target,
+    matches: &ArgMatches,
+    args: HttpArgs,
+) -> anyhow::Result<ExitCode> {
+    for option in ["dir", "remote"] {
+        anyhow::ensure!(
+            Given::of(matches, option) != Given::CommandLine,
+            "--{option} is for a checkout, which `http` doesn't use: give --repo <URL>, or set up \
+[http] in the config file"
+        );
+    }
+    let options = options(target);
+    let config = match &options.config_path {
+        Some(path) => Config::load(path)?,
+        None => Config::default(),
+    };
+    let plan = match args.repo {
+        Some(repo) => {
+            let single = Single {
+                repo,
+                token: token_from_env()?,
+                grants: args.allow,
+            };
+            Plan::single(single, args.listen, &config).await
+        }
+        None => Plan::configured(&config, args.listen).await,
+    }
+    .map_err(anyhow::Error::msg)?;
+    let server = Http::bind(&plan, &options)
+        .await
+        .map_err(|e| anyhow::anyhow!("can't listen on {}: {e}", plan.listen))?;
+    eprint!("{}", plan.describe(server.address()?, options.read_only));
+    server.serve(stop_signal()).await?;
+    Ok(ExitCode::SUCCESS)
+}
+
+fn token_from_env() -> anyhow::Result<TokenHash> {
+    let token = std::env::var(HTTP_TOKEN_ENV).map_err(|_| {
+        anyhow::anyhow!(
+            "set {HTTP_TOKEN_ENV} to the token clients will give; `gitforge-mcp http token` makes one"
+        )
+    })?;
+    TokenHash::of_chosen(&Secret::new(token.trim()))
+        .map_err(|why| anyhow::anyhow!("{HTTP_TOKEN_ENV} can't be used: {why}"))
+}
+
+/// Resolves when the process is asked to stop: Ctrl-C, or SIGTERM from a
+/// service manager or a container.
+async fn stop_signal() {
+    let interrupted = async {
+        if tokio::signal::ctrl_c().await.is_err() {
+            std::future::pending::<()>().await;
+        }
+    };
+    #[cfg(unix)]
+    {
+        use tokio::signal::unix::{SignalKind, signal};
+        let terminated = async {
+            match signal(SignalKind::terminate()) {
+                Ok(mut signal) => {
+                    signal.recv().await;
+                }
+                Err(_) => std::future::pending().await,
+            }
+        };
+        tokio::select! {
+            () = interrupted => {}
+            () = terminated => {}
+        }
+    }
+    #[cfg(not(unix))]
+    interrupted.await;
 }
 
 async fn print_context(target: &Target) -> anyhow::Result<ExitCode> {

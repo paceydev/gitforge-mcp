@@ -17,6 +17,25 @@ in each release archive.
 With no command (or `serve`), it serves MCP over stdio. This is what agents
 run. stdout carries the protocol, and logs go to stderr.
 
+## `gitforge-mcp http`
+
+Serves MCP over HTTP, for clients that can't start a program on this
+machine. [Serving over HTTP](http.md) explains the setup. With no options it
+serves what `[http]` in the config file sets up.
+
+| Option | Meaning |
+|---|---|
+| `--repo <url>` | Serve this repository at `/mcp`, on this machine only, to clients with the token in `GITFORGE_MCP_HTTP_TOKEN`. The config file's `[http]` section isn't used. |
+| `--allow <grants>` | With `--repo`: [what clients may do](http.md#what-a-client-can-do) beyond reading, separated by commas. |
+| `--listen <address>` | The address and port. Defaults to the config file's, then `127.0.0.1:8750`. |
+
+`--read-only` overrides every grant. `--dir` and `--remote` are refused:
+there is no checkout. Logs go to stderr and name the client that asked for
+each change.
+
+`gitforge-mcp http token` makes a client token. It prints the token to
+stdout and the hash for the config file to stderr, and stores neither.
+
 ## `gitforge-mcp init`
 
 Run the guided setup from a checkout. Choose Claude Code, Codex, both, or a connection check only. [Getting started](getting-started.md) also covers manual client setup.

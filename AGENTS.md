@@ -28,6 +28,7 @@ CONTRIBUTING.md first.
 - `src/server.rs` is the MCP server, with the `GATES` table that decides which tools are offered.
 - `src/graph/` draws a run or workflow file as a graph: workflow parsing, matching to a run's jobs, layout. What isn't known is said, never guessed.
 - `src/ui/` is `gitforge-mcp ui`: a loopback-only, read-only web server (`guard.rs` decides who it answers) and its page in `page/`, plain JavaScript embedded in the binary. Forge text reaches the page as text, never as markup.
+- `src/http/` is `gitforge-mcp http`: one server per client and repository. A new capability needs a decision in `grant_for` (`src/capability.rs`): which grant an HTTP client needs for it. Nothing about the server's machine or other repositories may reach a client without one.
 - `src/config_report/` is `gitforge-mcp config`: every setting and where it came from (`render.rs` the text, `hosts.rs` each host).
 - `docs/src/` is the documentation site (mdBook). A new tool, parameter, action, command or environment variable needs its page updated: `tests/docs.rs` fails until it is.
 

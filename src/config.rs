@@ -14,14 +14,27 @@
 //! token_env = "EXAMPLE_CI_TOKEN"    # default GITFORGE_TOKEN_CI_EXAMPLE_COM
 //! username = "dev"                  # Jenkins: the API token's user
 //! credentials = ["env", "keyring"]  # the default for a CI host
+//!
+//! [http]                            # `gitforge-mcp http`
+//! listen = "127.0.0.1:8750"
+//! url = "https://gitforge.example.com" # where clients reach it
+//!
+//! [http.repositories]               # served at /mcp/<name>
+//! widgets = "https://git.example.com/acme/widgets"
+//!
+//! [http.clients.phone]
+//! token_sha256 = "…"                # from `gitforge-mcp http token`
+//! repositories.widgets = ["ci"]     # what it may do beyond reading
 //! ```
 
 use std::collections::BTreeMap;
+use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 use url::Url;
 
+use crate::capability::Grant;
 use crate::version::{CiKind, ForgeKind};
 
 /// Points the server at a config file other than the default.
@@ -35,6 +48,40 @@ pub struct Config {
     /// CI systems outside the forge, by host.
     #[serde(default)]
     pub ci: BTreeMap<String, CiHostConfig>,
+    /// The HTTP server, for `gitforge-mcp http`.
+    pub http: Option<HttpConfig>,
+}
+
+/// The HTTP server: where it listens, the repositories it serves and the
+/// clients it serves them to. `http::plan` checks that it makes sense.
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct HttpConfig {
+    /// The address and port to listen on.
+    pub listen: Option<SocketAddr>,
+    /// The address clients use, when that is a proxy or tunnel in front of
+    /// this server rather than this machine.
+    pub url: Option<Url>,
+    /// Web origins allowed besides `url`'s own.
+    #[serde(default)]
+    pub origins: Vec<String>,
+    /// Each repository's URL, by the name it is served under.
+    #[serde(default)]
+    pub repositories: BTreeMap<String, String>,
+    #[serde(default)]
+    pub clients: BTreeMap<String, HttpClientConfig>,
+}
+
+/// One client of the HTTP server.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct HttpClientConfig {
+    /// The SHA-256 of the client's token, in hex. The token itself isn't
+    /// kept anywhere on the server.
+    pub token_sha256: String,
+    /// The repositories it may use, by name, and what it may do in each
+    /// beyond reading CI and pull requests.
+    pub repositories: BTreeMap<String, Vec<Grant>>,
 }
 
 /// A CI system outside the forge. Statuses on the repository's commits

@@ -6,7 +6,7 @@ The end of each failed job's log, trimmed and searchable.
 
 | Parameter | Meaning |
 |---|---|
-| `sha`, `branch`, `run` | Which commit or run, as for [`ci_status`](ci-status.md). Default: the checkout's `HEAD`. |
+| `sha`, `branch`, `run` | Which commit or run, as for [`ci_status`](ci-status.md). Defaults to the checkout's `HEAD` locally or the default branch tip over HTTP. |
 | `job` | Only jobs whose name contains this text (case-insensitive). |
 | `all` | Include jobs that didn't fail. Default: only failed and cancelled jobs. |
 | `tail` | Lines from the end of each log. Default 80; `0` reads the whole log. |

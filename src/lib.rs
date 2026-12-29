@@ -1,5 +1,6 @@
 //! gitforge-mcp: an MCP server for CI, pull requests and repository
-//! settings on Gitea, Forgejo, GitHub and GitLab, bound to one local repository.
+//! settings on Gitea, Forgejo, GitHub and GitLab. Each server is bound to one
+//! repository.
 
 pub mod actions_config;
 pub mod auth;
@@ -15,6 +16,7 @@ pub mod external;
 pub mod forge;
 pub mod graph;
 pub mod history;
+pub mod http;
 pub mod init;
 pub mod logs;
 pub mod pulls;

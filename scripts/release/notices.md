@@ -57,6 +57,10 @@ None has a NOTICE file, native code or a build script.
 - axum's WebSocket source has a separate MIT notice. The `ws` feature is off,
   so it isn't compiled. Check it again if that changes.
 
+Streamable HTTP brings the total to 242 packages. chacha20, rand, rand_core
+and sse-stream offer MIT or Apache-2.0. tokio-stream uses MIT. None of these
+five packages ships a separate NOTICE file.
+
 ## Distribution
 
 The public Cargo index listed only 0.2.1 on 2026-12-19. A future Cargo

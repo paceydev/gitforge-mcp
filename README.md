@@ -81,6 +81,10 @@ Add this to your Codex configuration file, `~/.codex/config.toml`:
 command = "gitforge-mcp"
 ```
 
+### Phones, chat assistants and other machines
+
+`gitforge-mcp http` serves chosen repositories over HTTP to clients that can't run it themselves, each with its own token and permissions. See [Serving over HTTP](docs/src/guide/http.md).
+
 ### Credentials
 
 For GitHub, the server can use your existing GitHub CLI login. It can also use credentials from Git's HTTPS credential helper. If you need to supply a forge token, store it in the OS keyring:

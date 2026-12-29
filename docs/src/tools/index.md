@@ -30,8 +30,10 @@ listed. See [Safety and permissions](../guide/safety.md).
 
 ## Choosing a commit
 
-The CI tools look at the checkout's `HEAD` unless told otherwise. Give one
-of:
+With a checkout, CI reads default to `HEAD`. [Over HTTP](../guide/http.md),
+`ci_status`, `ci_logs` and `ci_wait` use the latest commit on the repository's
+default branch. With stdio and `--repo`, give an explicit target. Choose
+one of the following parameters.
 
 | Parameter | Meaning |
 |---|---|
