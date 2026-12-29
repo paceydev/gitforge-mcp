@@ -42,6 +42,21 @@ licences, missing attributions, NOTICE files, code generation and native
 libraries. Update `notices.sha256` with the printed digest only after review.
 The normal command, archive tests and release job enforce that digest.
 
+## Changes since the 0.2.5 review
+
+The CI graph adds nine packages, 237 in all: axum, axum-core, httpdate and
+matchit for its local server, and serde-saphyr, granit-parser,
+annotate-snippets, encoding_rs_io and unicode-width to read workflow files.
+None has a NOTICE file, native code or a build script.
+
+- matchit is MIT and BSD-3-Clause: keep the httprouter text beside its own.
+- granit-parser continues two earlier parsers. Keep the four texts in its
+  `.licenses` directory.
+- annotate-snippets adapts code from the Rust compiler, under the same terms
+  as its own.
+- axum's WebSocket source has a separate MIT notice. The `ws` feature is off,
+  so it isn't compiled. Check it again if that changes.
+
 ## Distribution
 
 The public Cargo index listed only 0.2.1 on 2026-12-19. A future Cargo

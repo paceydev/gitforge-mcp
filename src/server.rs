@@ -729,12 +729,7 @@ impl GitforgeServer {
         {
             return Err(refusal);
         }
-        if !gate_for(name).is_some_and(|g| g.allows(report.capabilities.as_ref())) {
-            return Err(format!(
-                "{name} is not available for this repository (offered: {}); see `gitforge-mcp context`",
-                report.tools.join(", ")
-            ));
-        }
+        self.offers(name).await?;
         fn parse<T: serde::de::DeserializeOwned>(args: serde_json::Value) -> Result<T, String> {
             serde_json::from_value(args).map_err(|e| format!("bad arguments: {e}"))
         }
@@ -757,6 +752,18 @@ impl GitforgeServer {
             other => return Err(format!("no tool named {other}")),
         };
         result.map_err(|e| e.0)
+    }
+
+    /// Refuses, with why, if tool `name` isn't offered here.
+    pub(crate) async fn offers(&self, name: &str) -> Result<(), String> {
+        let report = self.report().await;
+        if gate_for(name).is_some_and(|g| g.allows(report.capabilities.as_ref())) {
+            return Ok(());
+        }
+        Err(format!(
+            "{name} is not available for this repository (offered: {}); see `gitforge-mcp context`",
+            report.tools.join(", ")
+        ))
     }
 
     /// The current report, probing first if there isn't one yet.

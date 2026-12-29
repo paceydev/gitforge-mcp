@@ -1,0 +1,24 @@
+# A small made-up pipeline: one job, three beside each other, one after all.
+name: Fork and join
+on: push
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    steps: [{ run: "true" }]
+  lint:
+    needs: prepare
+    runs-on: ubuntu-latest
+    steps: [{ run: "true" }]
+  unit:
+    name: unit tests
+    needs: prepare
+    runs-on: ubuntu-latest
+    steps: [{ run: "true" }]
+  build:
+    needs: prepare
+    runs-on: ubuntu-latest
+    steps: [{ run: "true" }]
+  publish:
+    needs: [lint, unit, build]
+    runs-on: ubuntu-latest
+    steps: [{ run: "true" }]

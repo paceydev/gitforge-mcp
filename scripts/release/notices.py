@@ -44,8 +44,10 @@ def generate():
             raise ValueError('Review source and terms for ' + name)
         index.extend(['', name + ' | ' + pkg['license'], *targets])
         files = sorted((p for p in directory.rglob('*') if p.is_file() and
-                        p.name.lower().startswith(('license', 'licence', 'copying',
-                                                   'copyright', 'notice', 'unlicense'))),
+                        # granit-parser names the files in .licenses by author.
+                        (p.parent.name in ('.licenses', 'licenses', 'LICENSES') or
+                         p.name.lower().startswith(('license', 'licence', 'copying',
+                                                    'copyright', 'notice', 'unlicense')))),
                        key=lambda p: p.relative_to(directory).as_posix())
         if not files:
             raise ValueError('No licence for ' + name)

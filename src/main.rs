@@ -16,6 +16,7 @@ use gitforge_mcp::remote::RepoSource;
 use gitforge_mcp::run_ref::RunRef;
 use gitforge_mcp::secret::Secret;
 use gitforge_mcp::server::GitforgeServer;
+use gitforge_mcp::ui::Ui;
 
 /// An MCP server for CI, pull requests and repository settings on Gitea,
 /// Forgejo, GitHub and GitLab. Without a subcommand it serves MCP over stdio.
@@ -97,6 +98,14 @@ enum Command {
         /// unfinished ones), all, or none.
         #[arg(long, default_value = "attention", value_parser = ["attention", "all", "none"])]
         jobs: String,
+    },
+    /// Show CI runs and workflow files as interactive dependency graphs, on
+    /// a page served to this machine only. Prints the link that opens it,
+    /// which works once, and runs until stopped. Changes nothing.
+    Ui {
+        /// The port to listen on; any free one if not given.
+        #[arg(long, default_value_t = 0, hide_default_value = true)]
+        port: u16,
     },
     /// How well run-duration estimates would have done on a workflow's
     /// history, as JSON.
@@ -228,6 +237,7 @@ async fn main() -> ExitCode {
             });
             wait(&cli.target, args).await
         }
+        Command::Ui { port } => ui(&cli.target, port).await,
         Command::Backtest {
             workflow,
             event,
@@ -359,6 +369,16 @@ async fn wait(target: &Target, args: serde_json::Value) -> anyhow::Result<ExitCo
         "failure" | "failing" | "nothing_ran" => WAIT_FAILED,
         _ => WAIT_UNFINISHED,
     }))
+}
+
+async fn ui(target: &Target, port: u16) -> anyhow::Result<ExitCode> {
+    let page = Ui::bind(options(target), Cache::default_location(), port)
+        .await
+        .map_err(|e| anyhow::anyhow!("can't listen on 127.0.0.1:{port}: {e}"))?;
+    println!("{}", page.link());
+    eprintln!("Open the link above in a browser. It works once. Press Ctrl+C to stop.");
+    page.serve().await?;
+    Ok(ExitCode::SUCCESS)
 }
 
 async fn backtest(

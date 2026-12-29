@@ -615,6 +615,39 @@ async fn ci_and_pull_request_tools_match_every_forge() {
     );
 }
 
+/// The checkout doesn't have the commit, so the workflow file comes through
+/// the forge's API, and the graph's one line from its `needs`.
+#[tokio::test]
+async fn the_graph_joins_the_runs_jobs_on_every_forge() {
+    let Some(targets) = targets() else { return };
+    let mut failures = Vec::new();
+    for target in &targets {
+        eprintln!("== {} (CI graph)", target.name);
+        let (client, dir) = client_for(target, "widgets", &target.admin_token).await;
+        let status = finished_status(&client, &target.ci_sha).await;
+        let var = host_env(&target.base_url);
+        let env = [(var.as_str(), target.admin_token.as_str())];
+        let page = common::ui::Page::open(dir.path(), &env).await;
+        let number = &status["runs"][0]["number"];
+        let run = page.json(&format!("/api/graph?run={number}")).await;
+        let found = (
+            run["graph"]["dependencies"].as_str(),
+            common::ui::edges(&run),
+            run["graph"]["notices"].as_array().map(Vec::len),
+        );
+        if found
+            != (
+                Some("workflow_file"),
+                vec!["passes > after".into()],
+                Some(0),
+            )
+        {
+            failures.push(format!("{}: {found:?} in {run}", target.name));
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
 /// The `shared` pool in `report`.
 fn pool<'a>(report: &'a Value, label: &str) -> Option<&'a Value> {
     report["pools"]

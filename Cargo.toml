@@ -33,6 +33,7 @@ include = [
 
 [dependencies]
 anyhow = "1.0.104"
+axum = { version = "0.8.9", default-features = false, features = ["http1", "tokio"] }
 base64 = "0.23.1"
 clap = { version = "4.6.7", features = ["derive", "env"] }
 dirs = "7.0.0"
@@ -44,9 +45,10 @@ reqwest = { version = "0.13.5", default-features = false, features = ["json", "r
 rmcp = { version = "3.12.1", default-features = false, features = ["base64", "server", "transport-io", "macros"] }
 rpassword = "7.5.4"
 serde = { version = "1.0.230", features = ["derive"] }
+serde-saphyr = { version = "3.1.0", default-features = false, features = ["deserialize"] }
 serde_json = { version = "1.0.157", features = ["preserve_order"] }
 thiserror = "2.0.21"
-tokio = { version = "1.54.1", features = ["rt-multi-thread", "macros", "io-std", "process", "sync", "time"] }
+tokio = { version = "1.54.1", features = ["rt-multi-thread", "macros", "io-std", "net", "process", "sync", "time"] }
 tokio-util = "0.7.20"
 toml = "1.1.8"
 toml_edit = "0.25.17"

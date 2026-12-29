@@ -14,6 +14,7 @@ The local contract suite checks version gates against Gitea and Forgejo API desc
 | Dispatch a workflow | 1.24 | 9 | ✓ (names the run it started on github.com and Enterprise Server 3.21+) | 17 (inputs from 18.1, before that variables) |
 | Runner availability (repo admin) | 1.24 | 15 | ✓ (self-hosted runners; GitHub-hosted ones aren't listed) | 17 (Maintainer; every runner the project can use) |
 | Job timings for estimates | 1.25 | 9 (approximate before 17) | ✓ | 17 |
+| Job dependencies in [the CI graph](../guide/ui.md) | from the workflow file | from the workflow file | from the workflow file | 17 (GraphQL) |
 | CI outside the forge, from commit statuses | ✓ | ✓ | ✓ (and check runs) | counted in the pipeline it was posted to |
 | Pull requests | ✓ | ✓ | ✓ | 17 |
 | Merge once checks pass | ✓ | ✓ | ✓ (if the repository allows auto-merge) | 17 |

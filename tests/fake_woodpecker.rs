@@ -437,3 +437,23 @@ fn unix_now() -> i64 {
         .unwrap()
         .as_secs() as i64
 }
+
+#[tokio::test]
+async fn the_graph_takes_what_workflows_depend_on_from_woodpecker() {
+    let mut body = pipeline(42, "running", "running");
+    body["workflows"][1]["depends_on"] = json!(["build"]);
+    let setup = woodpecker_repo(Caller::Writer, body).await;
+    let (forge_var, wp_var) = (token_env(&setup.forge), token_env(&setup.wp));
+    let env = [(forge_var.as_str(), TOKEN), (wp_var.as_str(), WP_TOKEN)];
+    let page = common::ui::Page::open(setup.dir.path(), &env).await;
+    let commit = page.json("/api/commit").await;
+    let id = &commit["runs"][0]["id"];
+    let (sha, system) = (id["sha"].as_str(), id["system"].as_str());
+    let query = url::form_urlencoded::Serializer::new(String::new())
+        .append_pair("sha", sha.unwrap())
+        .append_pair("system", system.unwrap())
+        .finish();
+    let run = page.json(&format!("/api/graph?{query}")).await;
+    assert_eq!(run["graph"]["dependencies"], "reported", "{run}");
+    assert_eq!(common::ui::edges(&run), ["build > test"]);
+}
