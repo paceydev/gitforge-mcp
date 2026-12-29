@@ -26,6 +26,9 @@ use crate::remote::{Binding, RemoteError, RepoSource};
 pub const LOG_ENV: &str = "GITFORGE_MCP_LOG";
 /// The log filter when `GITFORGE_MCP_LOG` isn't set.
 pub const DEFAULT_LOG: &str = "warn";
+/// The same for `gitforge-mcp http`: it also says which client asked for
+/// each change.
+pub const HTTP_LOG: &str = "warn,gitforge_mcp=info";
 
 const DIR_ENV: &str = "GITFORGE_MCP_DIR";
 const REMOTE_ENV: &str = "GITFORGE_MCP_REMOTE";

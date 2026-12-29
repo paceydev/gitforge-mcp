@@ -48,10 +48,10 @@ fn to_value<T: Serialize>(v: &T) -> ToolResult {
 // ---------------------------------------------------------------- selection
 
 /// Which commit or run a CI tool looks at. At most one may be given; with
-/// none, the checkout's HEAD.
+/// none, reads use local HEAD or the default branch over HTTP.
 #[derive(Debug, Default, Deserialize, schemars::JsonSchema)]
 pub struct Target {
-    /// A commit sha, full or abbreviated. Defaults to the checkout's HEAD.
+    /// A commit sha. Use all 40 characters without a checkout.
     pub sha: Option<String>,
     /// A branch on the forge: its latest commit is used.
     pub branch: Option<String>,
@@ -102,7 +102,13 @@ pub(crate) async fn select(
     }
     // The checkout's branch, when HEAD is the target and on one.
     let mut local_branch = None;
-    let (sha, label) = if let Some(branch) = &target.branch {
+    // A remote read with no selector follows the configured repository.
+    // Never infer a target for a write.
+    let branch = target.branch.as_ref().or_else(|| {
+        (given == 0 && session.over_http && purpose == Purpose::Read)
+            .then_some(&session.info.default_branch)
+    });
+    let (sha, label) = if let Some(branch) = branch {
         let sha = session
             .forge
             .branch_head(&session.repo, branch)
@@ -131,7 +137,7 @@ pub(crate) async fn select(
         (sha, label)
     };
     let runs = runs_for(session, &sha).await?;
-    if target.branch.is_none() && target.sha.is_none() {
+    if branch.is_none() && target.sha.is_none() {
         // No runs on HEAD usually means the checkout and the forge disagree
         // about the branch; say how, which beats a bare "no runs".
         let hint = match &local_branch {

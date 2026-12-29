@@ -194,6 +194,9 @@ Any client that can start a stdio server:
 }
 ```
 
+For a client that can't start a program on your machine, see [Serving over
+HTTP](http.md).
+
 
 ## Give it a token
 

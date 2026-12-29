@@ -58,8 +58,9 @@ How a request travels through the server, which module owns each step, and the r
 
 | Module | Owns |
 |---|---|
-| `main.rs` | The command line, including `serve`, `init`, `config`, `context`, `call`, `wait`, `ui`, `backtest`, `secret` and `auth`. |
+| `main.rs` | The command line, including `serve`, `http`, `init`, `config`, `context`, `call`, `wait`, `ui`, `backtest`, `secret` and `auth`. |
 | `server.rs` | The MCP server: routing, the `GATES` and `ACTIONS` tables, tool schemas and annotations, `ci_wait` as an MCP task. |
+| `http/` | `gitforge-mcp http`: `plan.rs` checks what is served and to whom, `token.rs` the client tokens, `mod.rs` lets clients in and stops. Each client gets one `server.rs` server per repository, limited by its grants in `capability.rs`. |
 | `tools.rs` | What each tool does, in terms of a `Session`. |
 | `context.rs` | The probe that ties binding, credentials, the forge and capabilities together. |
 | `capability.rs` | The feature table by forge kind, version and permission, with the reason for each missing feature. |

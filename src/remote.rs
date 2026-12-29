@@ -223,6 +223,13 @@ impl RemoteUrl {
     }
 }
 
+/// The URL as given, without any credentials in it.
+impl std::fmt::Display for RemoteUrl {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.shown)
+    }
+}
+
 /// How many path segments `<owner>/<repo>` has.
 const OWNER_REPO: usize = 2;
 

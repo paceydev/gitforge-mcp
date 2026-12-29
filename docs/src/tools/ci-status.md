@@ -6,7 +6,7 @@ The CI verdict for a commit, with every run and job behind it, where CI has got 
 
 | Parameter | Meaning |
 |---|---|
-| `sha` | A commit sha, full or abbreviated. Default: the checkout's `HEAD`. |
+| `sha` | A commit sha, full or abbreviated. Defaults to the checkout's `HEAD` locally or the default branch tip over HTTP. |
 | `branch` | A branch on the forge: its latest commit. |
 | `run` | A run's `number` (on GitHub, the run id; on GitLab, the pipeline id), or its whole web address. See [Run numbers and addresses](index.md#run-numbers-and-addresses). |
 | `jobs` | Which jobs to list: `attention` (default: failed, cancelled and unfinished ones), `all`, or `none`. |

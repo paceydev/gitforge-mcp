@@ -70,6 +70,34 @@ username = "dev"
 | `username` | Jenkins only: the user the API token belongs to, when the token isn't stored as `user:token`. | none |
 | `credentials` | Which sources to try, in order. | `env`, `keyring`: git's credential helper holds forge passwords, not CI tokens |
 
+### The HTTP server
+
+What [`gitforge-mcp http`](http.md) serves, and to whom. Nothing else uses
+this section. Unlike the rest of the file, a mistake here stops the server.
+
+```toml
+[http]
+listen = "127.0.0.1:8750"
+url = "https://gitforge.example.com"
+origins = ["https://app.example.com"]
+
+[http.repositories]
+widgets = "https://git.example.com/acme/widgets"
+
+[http.clients.phone]
+token_sha256 = "<printed by gitforge-mcp http token>"
+repositories.widgets = ["ci"]
+```
+
+| Key | Meaning | Default |
+|---|---|---|
+| `listen` | The address and port to listen on. One other machines can reach needs `url`. | `127.0.0.1:8750` |
+| `url` | The `https://` address clients use, of the proxy or tunnel in front. | none: this machine only |
+| `origins` | Web origins allowed besides `url`'s own. Only for clients that run in a browser. | none |
+| `repositories.<name>` | A repository's URL. It's served at `/mcp/<name>`. | |
+| `clients.<name>.token_sha256` | The hash of the client's token, from `gitforge-mcp http token`. | |
+| `clients.<name>.repositories.<name>` | A repository the client may use, and its [grants](http.md#what-a-client-can-do): `ci`, `pull-requests`, `settings`, `actions-config`, `runners`. `[]` only reads. | |
+
 ## Options
 
 These apply to one run of the server, so they're command-line options. Each
@@ -82,7 +110,8 @@ environment more easily than its arguments.
 | `--remote <name>` | `GITFORGE_MCP_REMOTE` | `origin`, or the only remote |
 | `--config <file>` | `GITFORGE_MCP_CONFIG` | see above |
 | `--read-only` | `GITFORGE_MCP_READ_ONLY` | off: writes are offered where the token allows them |
-| | `GITFORGE_MCP_LOG` | `warn`. Logs go to stderr; stdout carries MCP. |
+| | `GITFORGE_MCP_LOG` | `warn`; for `http`, `warn,gitforge_mcp=info`, which adds who asked for each change. Logs go to stderr; stdout carries MCP. |
+| | `GITFORGE_MCP_HTTP_TOKEN` | The client token for [`http --repo`](command-line.md#gitforge-mcp-http), at least 32 characters. |
 | | `GITFORGE_MCP_CACHE` | the probe cache file, `probes.json` in the user cache directory. Run history is kept in `history/` beside it. |
 
 A command-line option wins over its variable.

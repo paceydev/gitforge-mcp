@@ -201,6 +201,11 @@ fn input(
         }
         Some(value)
     } else if p.action == "set" {
+        if session.over_http {
+            return Err(error(
+                "File and env sources are on the server's machine and aren't available over HTTP. Set public variables with value; set secrets on the server with `gitforge-mcp secret set`.",
+            ));
+        }
         let repo = format!(
             "{}/{}",
             session.repo.base_url.as_str().trim_end_matches('/'),
