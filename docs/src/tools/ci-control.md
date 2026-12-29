@@ -21,8 +21,12 @@ the repository. Jenkins requires a signed-in user and checks the listed
 permissions when each request is sent. Jenkins reruns build the jobs again
 using their original parameters and the branch’s current revision.
 
-Name the run with `run` (its number), or with a `sha` or `branch` that has
-exactly one run. The default is the checkout’s `HEAD`. See
+Name the run with `run` (its number or its web address), or with a `sha` or
+`branch` that has exactly one run. The default is the checkout’s `HEAD`.
+From Gitea 1.26, a number that is also another run's internal id is refused,
+because it may have been copied from that run's address. Give the address
+instead: see
+[Run numbers and addresses](index.md#run-numbers-and-addresses). See
 [GitLab](../reference/forges.md#gitlab), [Woodpecker](../ci/woodpecker.md)
 and [Jenkins](../ci/jenkins.md) for provider-specific behavior.
 
@@ -31,7 +35,7 @@ and [Jenkins](../ci/jenkins.md) for provider-specific behavior.
 | Parameter | For | Meaning |
 |---|---|---|
 | `action` | all | `cancel`, `rerun`, `rerun_failed` or `dispatch`. There is no default. |
-| `sha`, `branch`, `run` | `cancel`, `rerun`, `rerun_failed` | Which run: a run number, or a commit or branch with exactly one run. Default: the checkout's `HEAD`. |
+| `sha`, `branch`, `run` | `cancel`, `rerun`, `rerun_failed` | Which run: a run number or address, or a commit or branch with exactly one run. Default: the checkout's `HEAD`. |
 | `workflow` | `dispatch` | The workflow's file name, such as `deploy.yml`. Not needed on GitLab, where a pipeline runs all of `.gitlab-ci.yml`. On Jenkins, the job, as `folder/job`. |
 | `ref` | `dispatch` | The branch or tag to run it on. Default: the repository's default branch. |
 | `inputs` | `dispatch` | The workflow's inputs. On GitLab before 18.1, CI/CD variables; on Woodpecker, variables for the manual pipeline; on Jenkins, the job's build parameters. |

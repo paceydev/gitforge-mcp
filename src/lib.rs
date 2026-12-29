@@ -19,6 +19,7 @@ pub mod logs;
 pub mod pulls;
 pub mod remote;
 pub mod repo_settings;
+pub mod run_ref;
 pub mod runners;
 pub mod secret;
 pub mod server;

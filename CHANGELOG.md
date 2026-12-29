@@ -6,6 +6,14 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Accept a run's web address as `run` in `ci_status`, `ci_logs`, `ci_wait`, `ci_control` and `gitforge-mcp wait --run`.
+
+### Fixed
+
+- Tell run numbers from the internal ids in Gitea's run addresses (1.26 and later). A number that is only an id now names the run it belongs to in the error. A number that is one run's number and another's id gets a note when read, and `ci_control` refuses it instead of risking the wrong run.
+
 ## [0.2.6] - 2026-12-29
 
 ### Security

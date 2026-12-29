@@ -17,6 +17,7 @@ CONTRIBUTING.md first.
 - `src/auth.rs` finds credentials: env, keyring, git credential helper.
 - `src/forge/` has the drivers: `gitea.rs` (Gitea and Forgejo), `github.rs`, `gitlab.rs`, and the `Forge` trait in `mod.rs`.
 - `src/forge/gitea/ci.rs` reads CI runs, jobs, logs, runners and pull requests from Gitea and Forgejo, whose Actions APIs differ.
+- `src/run_ref.rs` decides which run a number or a web address names. Writes refuse a number that could be another run's id.
 - `src/ci.rs` holds the CI model and verdict rules; `src/logs.rs`, `src/runners.rs` and `src/pulls.rs` the rest of the model.
 - `src/forge/gitea/write.rs` holds the writes: pull requests, cancel, rerun, dispatch.
 - `src/external/` reaches CI outside the forge through its own API: `woodpecker.rs` and `jenkins.rs`. A provider is keyed by the CI host, beside the `Forge` trait, and adds capability rows with `provider` set.

@@ -57,6 +57,15 @@ pub trait Forge: Send + Sync {
         number: u64,
     ) -> impl Future<Output = Result<Option<Run>, ApiError>> + Send;
 
+    /// The run whose internal id is `id`, without its jobs, on a forge that
+    /// numbers its runs apart from their ids. `None` on GitHub and GitLab,
+    /// where the id is the number `run_by_number` takes.
+    fn run_by_id(
+        &self,
+        repo: &RepoRef,
+        id: u64,
+    ) -> impl Future<Output = Result<Option<Run>, ApiError>> + Send;
+
     /// Recent runs of a workflow for an event on a branch, newest first,
     /// without their jobs: the history estimates come from. Reads at most
     /// `pages` pages of the run list, and with `after`, stops after the
@@ -291,6 +300,10 @@ impl Forge for AnyForge {
 
     async fn run_by_number(&self, repo: &RepoRef, number: u64) -> Result<Option<Run>, ApiError> {
         delegate!(self, f => f.run_by_number(repo, number))
+    }
+
+    async fn run_by_id(&self, repo: &RepoRef, id: u64) -> Result<Option<Run>, ApiError> {
+        delegate!(self, f => f.run_by_id(repo, id))
     }
 
     async fn recent_runs(

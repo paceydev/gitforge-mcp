@@ -203,6 +203,10 @@ impl Forge for GiteaFamily {
         self.ci_run_by_number(repo, number).await
     }
 
+    async fn run_by_id(&self, repo: &RepoRef, id: u64) -> Result<Option<Run>, ApiError> {
+        self.ci_run_by_id(repo, id).await
+    }
+
     async fn recent_runs(
         &self,
         repo: &RepoRef,

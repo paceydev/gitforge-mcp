@@ -13,6 +13,7 @@ use gitforge_mcp::config::{CONFIG_ENV, Config};
 use gitforge_mcp::config_report::{self, Given, Process};
 use gitforge_mcp::context::{Options, Status};
 use gitforge_mcp::remote::RepoSource;
+use gitforge_mcp::run_ref::RunRef;
 use gitforge_mcp::secret::Secret;
 use gitforge_mcp::server::GitforgeServer;
 
@@ -83,9 +84,9 @@ enum Command {
         /// A branch on the forge: its latest commit.
         #[arg(long, conflicts_with = "run")]
         branch: Option<String>,
-        /// A run number, as in the forge's run URLs (on GitHub, the run id).
+        /// A run number (on GitHub, the run id), or the run's web address.
         #[arg(long)]
-        run: Option<u64>,
+        run: Option<RunRef>,
         /// Give up after this many seconds (at most 1800).
         #[arg(long, default_value_t = 1800)]
         timeout: u64,
@@ -220,7 +221,7 @@ async fn main() -> ExitCode {
             let args = serde_json::json!({
                 "sha": sha,
                 "branch": branch,
-                "run": run,
+                "run": run.map(|r| r.to_string()),
                 "timeout_seconds": timeout,
                 "fail_fast": !no_fail_fast,
                 "jobs": jobs,
