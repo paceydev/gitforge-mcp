@@ -6,9 +6,11 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.2.7] - 2026-12-29
+
 ### Added
 
-- Serve MCP over Streamable HTTP with `gitforge-mcp http`, for clients that can't start a program: one repository on this machine with `--repo`, or several, behind an HTTPS proxy, from `[http]` in the config file. Each client has its own token, repositories and grants, and only reads unless granted more.
+- Serve MCP over Streamable HTTP with `gitforge-mcp http`, for clients that can't start a program: one repository on this machine with `--repo`, or several, behind an HTTPS proxy, from `[http]` in the config file. Each client has its own token, repositories and grants, and only reads unless granted more. Over HTTP, `ci_status`, `ci_logs` and `ci_wait` default to the latest commit on the default branch.
 - Show CI runs and workflow files as interactive dependency graphs with `gitforge-mcp ui`: a read-only page served to your own machine, with live job states, search, upstream and downstream focus, a view that groups passed and skipped jobs, the time a run took or will likely take, and logs.
 - Accept a run's web address as `run` in `ci_status`, `ci_logs`, `ci_wait`, `ci_control` and `gitforge-mcp wait --run`.
 
