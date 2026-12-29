@@ -25,12 +25,12 @@ Download a binary for macOS, Linux or Windows from the [latest release](https://
 | Linux | Use the installer below, or extract a release archive. The binaries require glibc 2.35 or later. |
 
 ```sh
-curl --proto '=https' --tlsv1.2 -fsSL https://raw.githubusercontent.com/paceydev/gitforge-mcp/v0.2.6/install.sh | GITFORGE_VERSION=0.2.6 sh
+curl --proto '=https' --tlsv1.2 -fsSL https://raw.githubusercontent.com/paceydev/gitforge-mcp/v0.2.7/install.sh | GITFORGE_VERSION=0.2.7 sh
 ```
 
 The Linux installer verifies the archive checksum and installs into `~/.local/bin`. See [installation and verification](docs/src/guide/getting-started.md) for checksums, attestations and platform security prompts.
 
-To build 0.2.6 with Python 3.9+ and rustup, run this from the [release source](https://github.com/paceydev/gitforge-mcp/tree/v0.2.6):
+To build 0.2.7 with Python 3.9+ and rustup, run this from the [release source](https://github.com/paceydev/gitforge-mcp/tree/v0.2.7):
 
 ```sh
 rustup toolchain install 1.100.1 --profile minimal

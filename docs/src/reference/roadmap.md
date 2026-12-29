@@ -4,7 +4,8 @@ What ships today, what is under consideration and where the current limits are.
 
 ## Available now
 
-Version 0.2.6 adds [GitLab pipelines, merge requests and project settings](forges.md#gitlab).
+Version 0.2.7 adds [interactive CI graphs](../guide/ui.md), [Streamable HTTP](../guide/http.md) and support for run URLs.
+Version 0.2.6 added [GitLab pipelines, merge requests and project settings](forges.md#gitlab).
 See [Getting started](../guide/getting-started.md) for installation and guided setup.
 The server reports failed steps while jobs are running. It supports [Actions secrets
 and variables](../tools/actions-config.md) and checks every job page before
