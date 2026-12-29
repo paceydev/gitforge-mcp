@@ -1,6 +1,6 @@
 # Estimates
 
-How `ci_status`, `ci_wait` and `ci_estimate` predict when CI will finish, from the workflow's own history, and how often they are right.
+How `ci_status`, `ci_wait`, `ci_estimate` and [the CI graph](../guide/ui.md) predict when CI will finish, from the workflow's own history, and how often they are right.
 
 For a run that hasn't finished, `estimates` says when it will likely end,
 from the recent runs of the same workflow, for the same event, on the same

@@ -103,6 +103,58 @@ async fn admin_post(target: &Target, path: &str, body: Value) {
     );
 }
 
+/// Whether run number `number` is also another run's id, on a forge whose
+/// run addresses end in the id.
+async fn could_be_an_id(target: &Target, number: u64) -> bool {
+    if target.kind != "gitea" || !version_at_least(target, 1, 26) {
+        return false;
+    }
+    let resp = reqwest::Client::new()
+        .get(format!(
+            "{}/api/v1/repos/gfadmin/widgets/actions/runs/{number}",
+            target.base_url
+        ))
+        .header("Authorization", format!("token {}", target.admin_token))
+        .header("User-Agent", "gitforge-mcp-contract")
+        .send()
+        .await
+        .expect("runs API");
+    if resp.status() == reqwest::StatusCode::NOT_FOUND {
+        return false;
+    }
+    let run: Value = resp.json().await.expect("a run");
+    run["run_number"].as_u64() != Some(number)
+}
+
+/// `action` on run `number`. A number that could be another run's id must
+/// be refused, with the run's address among those offered; the address
+/// then has to work.
+async fn control(
+    client: &common::Client,
+    target: &Target,
+    action: &str,
+    number: u64,
+) -> Result<Value, String> {
+    let on = |run: Value| args(json!({ "action": action, "run": run }));
+    let ambiguous = could_be_an_id(target, number).await;
+    let by_number = common::try_call(client, "ci_control", on(json!(number))).await;
+    if !ambiguous {
+        return by_number;
+    }
+    eprintln!("   {action}: {number} is another run's id too");
+    let read = common::call(client, "ci_status", args(json!({ "run": number }))).await;
+    let address = read["runs"][0]["url"].clone();
+    match by_number {
+        Err(e)
+            if e.contains("could mean two runs")
+                && address.as_str().is_some_and(|url| e.contains(url)) =>
+        {
+            common::try_call(client, "ci_control", on(address)).await
+        }
+        other => Err(format!("{number} could mean two runs, but: {other:?}")),
+    }
+}
+
 async fn client_for(
     target: &Target,
     token: &str,
@@ -368,14 +420,7 @@ async fn writes_match_every_forge() {
                 .and_then(|r| r["number"].as_u64());
         }
         let cancel = match stuck_run {
-            Some(n) => {
-                common::try_call(
-                    &client,
-                    "ci_control",
-                    args(json!({"action": "cancel", "run": n})),
-                )
-                .await
-            }
+            Some(n) => control(&client, target, "cancel", n).await,
             None => Err("the dispatched run wasn't found".into()),
         };
         if can_cancel {
@@ -426,12 +471,7 @@ async fn writes_match_every_forge() {
             first["verdict"] == "failure",
             format!("branch run before rerun: {}", first["verdict"]),
         );
-        let rerun = common::try_call(
-            &client,
-            "ci_control",
-            args(json!({"action": "rerun_failed", "run": run})),
-        )
-        .await;
+        let rerun = control(&client, target, "rerun_failed", run).await;
         if can_rerun {
             check(
                 rerun.as_ref().is_ok_and(|v| {

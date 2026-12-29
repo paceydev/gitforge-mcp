@@ -1,7 +1,8 @@
-//! The MCP server: one stdio server bound to one repository.
+//! The MCP server, bound to one repository. It serves one client over
+//! stdio, or one client of the HTTP server in `http`.
 
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use rmcp::handler::server::router::tool::ToolRouter;
 use rmcp::handler::server::tool::ToolCallContext;
@@ -25,6 +26,7 @@ use tokio_util::sync::CancellationToken;
 use crate::cache::Cache;
 use crate::capability::{Capabilities, Feature, Gate};
 use crate::context::{self, Options, Report, Session};
+use crate::remote::{RemoteUrl, RepoSource};
 use crate::repo_settings::{self, RepoSettingsParams};
 use crate::tools::{
     self, CiControlParams, CiEstimateParams, CiLogsParams, CiStatusParams, CiWaitParams,
@@ -134,6 +136,9 @@ const ACTIONS: &[ActionTable] = &[
 /// back up (or a token that gains access) shows its tools without a restart.
 const TOOL_LIST_TTL: Duration = Duration::from_secs(300);
 
+/// How long the HTTP server goes by a probe the forge didn't answer.
+const RETRY_PROBE_AFTER: Duration = Duration::from_secs(5);
+
 /// A ci_wait task outlives its wait by this much, for the last poll.
 const TASK_TTL_MARGIN_SECONDS: u64 = 300;
 const MS_PER_SECOND: u64 = 1000;
@@ -147,16 +152,30 @@ const INSTRUCTIONS: &str = "gitforge-mcp works on the git repository this server
 on whichever forge its remote points at (Gitea, Forgejo, GitHub or GitLab). Only tools this forge, its \
 version and your access support are listed. Call forge_context to see which repository and \
 forge this is, who you are signed in as, and why any capability is unavailable. CI tools look at \
-the checkout's HEAD unless given a sha, branch or run number.";
+the checkout's HEAD unless given a sha, branch or run (its number or web address).";
 
 /// The same for a server given a repository's URL. It can't name a command
 /// to run in the background: that needs the checkout.
 const INSTRUCTIONS_WITHOUT_CHECKOUT: &str = "gitforge-mcp works on one repository on a forge \
 (Gitea, Forgejo, GitHub or GitLab), chosen when this server was started. It has no local checkout, so give \
-CI tools a sha (all 40 characters), branch or run number, and give pull_request's create a head \
+CI tools a sha (all 40 characters), branch or run (its number or web address), and give pull_request's create a head \
 branch. Only tools this forge, its version and your access support are listed. Call forge_context \
 to see which repository and forge this is, who you are signed in as, and why any capability is \
 unavailable.";
+
+/// Added for a client on the HTTP server.
+const INSTRUCTIONS_OVER_HTTP: &str = "This connection serves one repository. For the latest build, \
+call ci_status with no arguments. ci_status, ci_logs and ci_wait default to the latest commit on the \
+repository's default branch. You can specify a branch, full commit sha or run. Use forge_context to \
+check the repository and available capabilities. There is no checkout. Give pull_request create a head branch. \
+Calls act on the forge as the server's own account, within what \
+its operator granted you. Outside background tasks, ci_wait returns after 90 seconds unless you give timeout_seconds, because a \
+connection left quiet for longer may be cut: if CI hasn't finished, call it again.";
+
+/// ci_wait's wait over HTTP when not given one, in seconds. Shorter than
+/// proxies let a reply take (Cloudflare 100) and than claude.ai lets a tool
+/// run (240).
+const HTTP_WAIT: u64 = 90;
 
 /// The instructions, with how to wait for CI without holding up the
 /// conversation: an MCP tool call blocks the turn unless the client runs it
@@ -179,6 +198,33 @@ const BACKGROUND_WAIT: &str = "It prints a progress line whenever CI moves on (j
 running and at which step, waiting, and when it will likely end), then the ci_wait result as \
 JSON; exit code 0 means CI passed, 1 failed, 2 not finished or no runs, 3 couldn't check, 64 the \
 command line was wrong (fix it, don't re-run it). Read its output at any time to see where CI has got to.";
+
+/// The same for a client on the HTTP server, which has no shell here.
+fn describe_over_http(tools: &mut [Tool]) {
+    for tool in tools
+        .iter_mut()
+        .filter(|t| matches!(t.name.as_ref(), "ci_status" | "ci_logs" | "ci_wait"))
+    {
+        if let Some(description) = &mut tool.description {
+            *description = description
+                .replace(
+                    "the checkout's HEAD",
+                    "the latest commit on the default branch",
+                )
+                .into();
+        }
+    }
+    for tool in tools.iter_mut().filter(|t| t.name == "ci_wait") {
+        let base = tool.description.as_deref().unwrap_or_default();
+        tool.description = Some(
+            format!(
+                "{base} Outside background tasks on this server timeout_seconds defaults to {HTTP_WAIT}: if CI hasn't \
+finished by then, call it again."
+            )
+            .into(),
+        );
+    }
+}
 
 /// The command that waits for CI on the bound repository in the
 /// background, with this binary's full path so it works without PATH.
@@ -392,6 +438,22 @@ pub struct NoParams {}
 struct State {
     report: Option<Report>,
     session: Option<Arc<Session>>,
+    /// When the forge was last probed.
+    probed: Option<Instant>,
+}
+
+impl State {
+    /// Whether a server that runs for months should look again: at what a
+    /// forge that answered allows now and then, and soon at one that didn't.
+    fn is_stale(&self) -> bool {
+        let live = self.session.is_some();
+        let lasts = if live {
+            TOOL_LIST_TTL
+        } else {
+            RETRY_PROBE_AFTER
+        };
+        self.probed.is_none_or(|at| at.elapsed() >= lasts)
+    }
 }
 
 struct Inner {
@@ -462,7 +524,7 @@ forge again (after it comes back up, or after a token change).",
         description = "The CI verdict for a commit: success, failure, failing (a job failed, others still running), \
 pending, nothing_ran (every job skipped, which is not a pass) or no_runs. Lists every run for the commit and every \
 job in it, including jobs still waiting for a runner. Defaults to the checkout's HEAD; or pass one of sha, branch \
-(its latest commit on the forge) or run (the run number in the run's URL).",
+(its latest commit on the forge) or run (its number or its web address).",
         annotations(read_only_hint = true, open_world_hint = true)
     )]
     async fn ci_status(
@@ -548,7 +610,16 @@ unless your client runs it as an MCP task.",
                     }
                 })
             };
-        reply(tools::ci_wait(&session, &params, Some(&report), &cancelled).await)
+        let wait = tools::ci_wait(&session, &params, Some(&report), &cancelled);
+        let Some(client) = &self.inner.options.client else {
+            return reply(wait.await);
+        };
+        reply(tokio::select! {
+            result = wait => result,
+            () = client.stopping.cancelled() => Err(ToolError(
+                "the server is stopping, so this wait ended early; CI goes on".into(),
+            )),
+        })
     }
 
     #[tool(
@@ -729,12 +800,7 @@ impl GitforgeServer {
         {
             return Err(refusal);
         }
-        if !gate_for(name).is_some_and(|g| g.allows(report.capabilities.as_ref())) {
-            return Err(format!(
-                "{name} is not available for this repository (offered: {}); see `gitforge-mcp context`",
-                report.tools.join(", ")
-            ));
-        }
+        self.offers(name).await?;
         fn parse<T: serde::de::DeserializeOwned>(args: serde_json::Value) -> Result<T, String> {
             serde_json::from_value(args).map_err(|e| format!("bad arguments: {e}"))
         }
@@ -759,10 +825,25 @@ impl GitforgeServer {
         result.map_err(|e| e.0)
     }
 
-    /// The current report, probing first if there isn't one yet.
+    /// Refuses, with why, if tool `name` isn't offered here.
+    pub(crate) async fn offers(&self, name: &str) -> Result<(), String> {
+        let report = self.report().await;
+        if gate_for(name).is_some_and(|g| g.allows(report.capabilities.as_ref())) {
+            return Ok(());
+        }
+        Err(format!(
+            "{name} is not available for this repository (offered: {}); see `gitforge-mcp context`",
+            report.tools.join(", ")
+        ))
+    }
+
+    /// The current report, probing first if there isn't one yet. A server
+    /// over stdio is started again with each agent, so it probes once; the
+    /// HTTP server outlives changes to the forge and to its credential.
     pub async fn report(&self) -> Report {
         let mut state = self.inner.state.lock().await;
-        if let Some(report) = state.report.as_ref() {
+        let stale = self.inner.options.client.is_some() && state.is_stale();
+        if let Some(report) = state.report.as_ref().filter(|_| !stale) {
             return report.clone();
         }
         self.probe_into(&mut state).await
@@ -778,6 +859,7 @@ impl GitforgeServer {
         let report = self.with_tools(report);
         state.report = Some(report.clone());
         state.session = session.map(Arc::new);
+        state.probed = Some(Instant::now());
         report
     }
 
@@ -809,7 +891,43 @@ impl GitforgeServer {
         report
     }
 
+    /// Notes a change a client on the HTTP server asks for, so the operator
+    /// can tell which client it was: the forge only sees the server's
+    /// account. Never the arguments, which can hold a secret.
+    fn log_change(&self, tool: &str, action: Option<&str>) {
+        let Some(client) = &self.inner.options.client else {
+            return;
+        };
+        let changes = ACTIONS
+            .iter()
+            .filter(|(name, _, _)| *name == tool)
+            .flat_map(|(_, _, actions)| actions.iter())
+            .any(|(a, feature)| Some(*a) == action && feature.is_write());
+        if changes {
+            let repository = match &self.inner.options.source {
+                RepoSource::Url(url) => RemoteUrl::parse(url).map(|u| u.to_string()).ok(),
+                RepoSource::Checkout { .. } => None,
+            };
+            tracing::info!(
+                client = client.name,
+                repository,
+                tool,
+                action,
+                "a client asked for a change"
+            );
+        }
+    }
+
+    /// Ends every ci_wait still running as a task, for a server that is
+    /// stopping.
+    pub fn stop_waits(&self) {
+        self.inner.tasks.shutdown();
+    }
+
     async fn notify_if_tools_changed(&self, report: &Report, peer: &Peer<RoleServer>) {
+        if self.inner.options.client.is_some() {
+            return;
+        }
         let changed = {
             let advertised = self
                 .inner
@@ -829,14 +947,17 @@ impl GitforgeServer {
 
 impl ServerHandler for GitforgeServer {
     fn get_info(&self) -> ServerConfig {
-        let mut config = ServerConfig::new(
-            ServerCapabilities::builder()
-                .enable_tools()
-                .enable_tool_list_changed()
-                .enable_tasks()
-                .build(),
-        )
-        .with_instructions(instructions(self.inner.options.source.dir()));
+        let capabilities = ServerCapabilities::builder().enable_tools().enable_tasks();
+        let mut config = ServerConfig::new(match self.inner.options.client {
+            // Between requests there is no connection to announce a change
+            // on: these clients go by the list's lifetime.
+            Some(_) => capabilities.build(),
+            None => capabilities.enable_tool_list_changed().build(),
+        })
+        .with_instructions(match self.inner.options.client {
+            Some(_) => INSTRUCTIONS_OVER_HTTP.to_owned(),
+            None => instructions(self.inner.options.source.dir()),
+        });
         config.server_info = Implementation::new("gitforge-mcp", env!("CARGO_PKG_VERSION"));
         config
     }
@@ -851,7 +972,10 @@ impl ServerHandler for GitforgeServer {
             Err(_) => None,
         };
         let mut tools = offered(self.tool_router.list_all(), caps.as_ref());
-        describe_ci_wait(&mut tools, self.inner.options.source.dir());
+        match self.inner.options.client {
+            Some(_) => describe_over_http(&mut tools),
+            None => describe_ci_wait(&mut tools, self.inner.options.source.dir()),
+        }
         *self
             .inner
             .advertised
@@ -865,9 +989,12 @@ impl ServerHandler for GitforgeServer {
 
     async fn call_tool(
         &self,
-        request: CallToolRequestParams,
+        mut request: CallToolRequestParams,
         context: RequestContext<RoleServer>,
     ) -> Result<CallToolResponse, McpError> {
+        // The call goes on if its client disconnects. Stopping the server
+        // waits for this instead of cutting a change off half made.
+        let _in_progress = self.inner.options.client.as_ref().map(|c| c.calls.token());
         let gate = gate_for(&request.name);
         let caps = match gate {
             Some(Gate::Always) => None,
@@ -888,17 +1015,26 @@ impl ServerHandler for GitforgeServer {
                 None,
             ));
         }
-        if let Some(action) = requested_action(&request.name, request.arguments.as_ref())
-            && let Some(refusal) = action_refusal(&request.name, &action, caps.as_ref())
+        let action = requested_action(&request.name, request.arguments.as_ref());
+        if let Some(action) = action.as_deref()
+            && let Some(refusal) = action_refusal(&request.name, action, caps.as_ref())
         {
             return Ok(CallToolResult::error(vec![ContentBlock::text(refusal)]).into());
         }
+        self.log_change(&request.name, action.as_deref());
         if request.name == "ci_wait"
             && context
                 .client_capabilities()
                 .is_some_and(|caps| caps.supports_tasks())
         {
             return self.ci_wait_task(request).await;
+        }
+        if request.name == "ci_wait" && self.inner.options.client.is_some() {
+            request
+                .arguments
+                .get_or_insert_default()
+                .entry("timeout_seconds")
+                .or_insert_with(|| HTTP_WAIT.into());
         }
         self.tool_router
             .call(ToolCallContext::new(self, request, context))
@@ -941,6 +1077,17 @@ impl ServerHandler for GitforgeServer {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_probe_is_repeated_sooner_when_the_forge_did_not_answer() {
+        let probed = |ago| State {
+            probed: Instant::now().checked_sub(ago),
+            ..State::default()
+        };
+        assert!(State::default().is_stale());
+        assert!(!probed(Duration::ZERO).is_stale());
+        assert!(probed(RETRY_PROBE_AFTER).is_stale());
+    }
 
     #[test]
     fn the_wait_command_quotes_its_paths_for_the_shell() {
@@ -1009,7 +1156,6 @@ mod tests {
     }
 
     use crate::capability::Support;
-    use crate::remote::RepoSource;
     use crate::site::{Permissions, RepoInfo, ServerInfo};
     use crate::version::{ForgeKind, Version};
 
@@ -1068,6 +1214,7 @@ mod tests {
                 },
                 config_path: None,
                 read_only: false,
+                client: None,
             },
             Cache::at(std::path::Path::new("/nonexistent/probes.json")),
         )

@@ -60,10 +60,11 @@ pub(crate) struct ActionsRun {
     pub updated_at: Option<String>,
 }
 
-/// Which number a forge's people and URLs use for a run.
+/// Which number names a run to a forge's people, and so in every tool here.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum RunNumber {
-    /// Gitea: `run_number`, per repository.
+    /// Gitea: `run_number`, per repository, though from Gitea 1.26 its URLs
+    /// carry the id (see `run_ref`).
     RunNumber,
     /// GitHub: the id. Its `run_number` counts per workflow, so two
     /// workflows share every number, while its URLs carry the id.

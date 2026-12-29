@@ -13,9 +13,10 @@ use serde::Deserialize;
 use url::Url;
 
 use super::http::{Http, TokenScheme};
-use super::{ApiError, Forge, Permissions, RepoInfo, ServerInfo, User};
+use super::{ApiError, Forge, Permissions, RepoInfo, ServerInfo, User, contents};
 use crate::auth::Credential;
 use crate::ci::{Dispatched, Job, Run};
+use crate::graph::JobNeeds;
 use crate::pulls::{MergeStyle, NewPullRequest, PullRequest, Review, StateFilter, StatusChecks};
 use crate::remote::RepoRef;
 use crate::runners::RunnerReport;
@@ -185,6 +186,10 @@ impl Forge for Github {
         self.ci_run_by_id(repo, number).await
     }
 
+    async fn run_by_id(&self, _repo: &RepoRef, _id: u64) -> Result<Option<Run>, ApiError> {
+        Ok(None)
+    }
+
     async fn recent_runs(
         &self,
         repo: &RepoRef,
@@ -209,6 +214,32 @@ impl Forge for Github {
 
     async fn branch_head(&self, repo: &RepoRef, branch: &str) -> Result<Option<String>, ApiError> {
         self.ci_branch_head(repo, branch).await
+    }
+
+    async fn job_needs(
+        &self,
+        _repo: &RepoRef,
+        _run: &Run,
+    ) -> Result<Option<Vec<JobNeeds>>, ApiError> {
+        Ok(None)
+    }
+
+    async fn repo_dir(
+        &self,
+        repo: &RepoRef,
+        path: &str,
+        sha: &str,
+    ) -> Result<Vec<String>, ApiError> {
+        contents::dir(&self.http, &self.repo_api(repo, ""), path, sha).await
+    }
+
+    async fn repo_file(
+        &self,
+        repo: &RepoRef,
+        path: &str,
+        sha: &str,
+    ) -> Result<Option<String>, ApiError> {
+        contents::file(&self.http, &self.repo_api(repo, ""), path, sha).await
     }
 
     async fn job_log(

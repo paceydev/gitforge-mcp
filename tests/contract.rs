@@ -615,6 +615,39 @@ async fn ci_and_pull_request_tools_match_every_forge() {
     );
 }
 
+/// The checkout doesn't have the commit, so the workflow file comes through
+/// the forge's API, and the graph's one line from its `needs`.
+#[tokio::test]
+async fn the_graph_joins_the_runs_jobs_on_every_forge() {
+    let Some(targets) = targets() else { return };
+    let mut failures = Vec::new();
+    for target in &targets {
+        eprintln!("== {} (CI graph)", target.name);
+        let (client, dir) = client_for(target, "widgets", &target.admin_token).await;
+        let status = finished_status(&client, &target.ci_sha).await;
+        let var = host_env(&target.base_url);
+        let env = [(var.as_str(), target.admin_token.as_str())];
+        let page = common::ui::Page::open(dir.path(), &env).await;
+        let number = &status["runs"][0]["number"];
+        let run = page.json(&format!("/api/graph?run={number}")).await;
+        let found = (
+            run["graph"]["dependencies"].as_str(),
+            common::ui::edges(&run),
+            run["graph"]["notices"].as_array().map(Vec::len),
+        );
+        if found
+            != (
+                Some("workflow_file"),
+                vec!["passes > after".into()],
+                Some(0),
+            )
+        {
+            failures.push(format!("{}: {found:?} in {run}", target.name));
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
 /// The `shared` pool in `report`.
 fn pool<'a>(report: &'a Value, label: &str) -> Option<&'a Value> {
     report["pools"]
@@ -759,6 +792,62 @@ async fn pools_name_the_repositories_holding_runners() {
         if let Some((waiting_repo, held_by)) = roles {
             found.extend(wait_failure(target, &waiting_repo, &held_by).await);
         }
+        failures.extend(found.into_iter().map(|f| format!("{}: {f}", target.name)));
+    }
+    assert!(
+        failures.is_empty(),
+        "contract failures:\n  {}",
+        failures.join("\n  ")
+    );
+}
+
+/// The run on queue-a's main, whose id isn't its number, named by its
+/// number, its address and its id. Its address ends in the id from Gitea
+/// 1.26, and in the number before that and on Forgejo.
+async fn run_naming_failures(target: &Target) -> Vec<String> {
+    let mut failures = Vec::new();
+    let (client, _dir) = client_for(target, "queue-a", &target.admin_token).await;
+    let status = common::call(&client, "ci_status", args(json!({ "branch": "main" }))).await;
+    let run = &status["runs"][0];
+    let (id, number) = (run["id"].as_u64(), run["number"].as_u64());
+    let url = run["url"].as_str().unwrap_or_default();
+    if id.is_none() || id == number {
+        failures.push(format!(
+            "queue-a's run can't tell an id from a number: {run}"
+        ));
+    }
+    let v = gitforge_mcp::version::Version::parse(&target.version).expect("a version");
+    let by_id = target.kind == "gitea" && (v.major, v.minor) >= (1, 26);
+    let last = url.rsplit('/').next().and_then(|n| n.parse::<u64>().ok());
+    if last != if by_id { id } else { number } {
+        failures.push(format!(
+            "run {number:?} with id {id:?} has the address {url}"
+        ));
+    }
+    for named in [json!(number), json!(url)] {
+        let found = common::try_call(&client, "ci_status", args(json!({ "run": named }))).await;
+        if !found.as_ref().is_ok_and(|s| {
+            s["runs"][0]["id"].as_u64() == id && !s["notes"].to_string().contains("internal id")
+        }) {
+            failures.push(format!("run {named}: {found:?}"));
+        }
+    }
+    let wrong = common::try_call(&client, "ci_status", args(json!({ "run": id }))).await;
+    let hint = format!("is the internal id of run {}", number.unwrap_or_default());
+    if !wrong.as_ref().is_err_and(|e| e.contains(&hint)) {
+        failures.push(format!("run named by its id: {wrong:?}"));
+    }
+    client.cancel().await.unwrap();
+    failures
+}
+
+#[tokio::test]
+async fn a_run_is_named_by_its_number_or_address() {
+    let Some(targets) = targets() else { return };
+    let mut failures = Vec::new();
+    for target in &targets {
+        eprintln!("== {} (naming runs)", target.name);
+        let found = run_naming_failures(target).await;
         failures.extend(found.into_iter().map(|f| format!("{}: {f}", target.name)));
     }
     assert!(

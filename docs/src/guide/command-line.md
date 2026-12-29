@@ -17,6 +17,25 @@ in each release archive.
 With no command (or `serve`), it serves MCP over stdio. This is what agents
 run. stdout carries the protocol, and logs go to stderr.
 
+## `gitforge-mcp http`
+
+Serves MCP over HTTP, for clients that can't start a program on this
+machine. [Serving over HTTP](http.md) explains the setup. With no options it
+serves what `[http]` in the config file sets up.
+
+| Option | Meaning |
+|---|---|
+| `--repo <url>` | Serve this repository at `/mcp`, on this machine only, to clients with the token in `GITFORGE_MCP_HTTP_TOKEN`. The config file's `[http]` section isn't used. |
+| `--allow <grants>` | With `--repo`: [what clients may do](http.md#what-a-client-can-do) beyond reading, separated by commas. |
+| `--listen <address>` | The address and port. Defaults to the config file's, then `127.0.0.1:8750`. |
+
+`--read-only` overrides every grant. `--dir` and `--remote` are refused:
+there is no checkout. Logs go to stderr and name the client that asked for
+each change.
+
+`gitforge-mcp http token` makes a client token. It prints the token to
+stdout and the hash for the config file to stderr, and stores neither.
+
 ## `gitforge-mcp init`
 
 Run the guided setup from a checkout. Choose Claude Code, Codex, both, or a connection check only. [Getting started](getting-started.md) also covers manual client setup.
@@ -125,8 +144,8 @@ background:
 gitforge-mcp wait --branch main
 ```
 
-Choose the commit with one of `--sha`, `--branch` or `--run` (default: the
-checkout's `HEAD`), and give up after `--timeout` seconds (default and
+Choose the commit with one of `--sha`, `--branch` or `--run` (a run number
+or its web address; default: the checkout's `HEAD`), and give up after `--timeout` seconds (default and
 maximum 1800). Add `--no-fail-fast` to keep waiting after a job fails, and
 `--jobs all` to list every job in the result. Each time CI moves on it
 prints a progress line to stderr, such as:
@@ -140,6 +159,18 @@ when a job fails. A step warning alone does not stop the wait. The forge
 must report individual step results for this warning to appear.
 
 When it ends it prints the `ci_wait` result as JSON on stdout.
+
+## `gitforge-mcp ui`
+
+Shows CI runs and workflow files as interactive dependency graphs, with how
+long a run took or will likely take, on a page served to this machine only. It prints a link that works once, and runs until
+stopped. See [The CI graph](ui.md).
+
+```bash
+gitforge-mcp ui
+```
+
+`--port` chooses the port; without it, any free one is used.
 
 ## `gitforge-mcp auth`
 

@@ -8,7 +8,7 @@
 //! A tool is offered only when every feature it needs is available, so an
 //! agent never sees a tool that can only fail.
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::site::{Permissions, RepoInfo, ServerInfo};
 use crate::version::{
@@ -252,6 +252,52 @@ fn writes(feature: Feature) -> bool {
         || matches!(feature, Feature::RepoSettings | Feature::ActionsConfigWrite)
 }
 
+/// What the operator may let a client on the HTTP server do beyond reading
+/// CI and pull requests.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, clap::ValueEnum)]
+#[serde(rename_all = "kebab-case")]
+pub enum Grant {
+    /// Cancel, rerun and start CI.
+    Ci,
+    /// Open and merge pull requests.
+    PullRequests,
+    /// Read and change repository settings. Reading needs it too: a
+    /// webhook's URL often holds a secret.
+    Settings,
+    /// Read and change Actions secrets and variables. Reading needs it too:
+    /// it returns variables' values.
+    ActionsConfig,
+    /// See runners, and which other repositories are using them.
+    Runners,
+}
+
+impl Grant {
+    /// The name the config file and the command line use.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Grant::Ci => "ci",
+            Grant::PullRequests => "pull-requests",
+            Grant::Settings => "settings",
+            Grant::ActionsConfig => "actions-config",
+            Grant::Runners => "runners",
+        }
+    }
+}
+
+/// The grant an HTTP client needs for a feature; `None` for what every
+/// client may use. No wildcard: a new feature has to be decided here.
+fn grant_for(feature: Feature) -> Option<Grant> {
+    use Feature::*;
+    match feature {
+        CiRuns | CiJobs | CiLogs | CiLogTail | CiJobTimings | CiStatuses | PullRequestRead => None,
+        CiCancel | CiRerun | CiRerunFailed | CiDispatch => Some(Grant::Ci),
+        PullRequestWrite | PullRequestAutoMerge => Some(Grant::PullRequests),
+        RepoSettingsRead | RepoSettings | WebhookDeliveries => Some(Grant::Settings),
+        ActionsConfigRead | ActionsConfigWrite => Some(Grant::ActionsConfig),
+        CiRunners | CiQueue => Some(Grant::Runners),
+    }
+}
+
 /// Whether one feature is available here, and if not, why not.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Availability {
@@ -329,6 +375,22 @@ impl Capabilities {
         {
             a.available = false;
             a.reason = Some("the server is in read-only mode (--read-only)".into());
+            a.note = None;
+        }
+        self
+    }
+
+    /// The same, less what a client on the HTTP server wasn't granted.
+    pub fn granted(mut self, grants: &[Grant]) -> Self {
+        for a in self.0.iter_mut().filter(|a| a.available) {
+            let Some(needed) = grant_for(a.feature).filter(|g| !grants.contains(g)) else {
+                continue;
+            };
+            a.available = false;
+            a.reason = Some(format!(
+                "this client isn't allowed to: the server's operator has to grant it `{}`",
+                needed.as_str()
+            ));
             a.note = None;
         }
         self
@@ -981,6 +1043,42 @@ mod tests {
             user.iter()
                 .any(|a| a.feature == Feature::CiRerunFailed && !a.available)
         );
+    }
+
+    #[test]
+    fn a_client_granted_nothing_can_only_read_ci_and_pull_requests() {
+        let all = || {
+            Capabilities::evaluate(
+                &server(ForgeKind::Gitea, Some(Version::new(28, 3, 0))),
+                &repo(true, true),
+            )
+        };
+        let none = all().granted(&[]);
+        assert!(none.is_available(Feature::CiRuns));
+        assert!(none.is_available(Feature::PullRequestRead));
+        let withheld = Feature::ALL.iter().filter(|f| {
+            f.is_write()
+                || matches!(
+                    f,
+                    Feature::RepoSettingsRead
+                        | Feature::WebhookDeliveries
+                        | Feature::ActionsConfigRead
+                        | Feature::CiRunners
+                        | Feature::CiQueue
+                )
+        });
+        for f in withheld {
+            assert!(!none.is_available(*f), "{f:?}");
+        }
+        let ci = all().granted(&[Grant::Ci]);
+        assert!(ci.is_available(Feature::CiDispatch));
+        assert!(!ci.is_available(Feature::PullRequestWrite));
+        // A grant adds nothing the credential can't do.
+        let reader = Capabilities::evaluate(
+            &server(ForgeKind::Gitea, Some(Version::new(28, 3, 0))),
+            &repo(false, false),
+        );
+        assert!(!reader.granted(&[Grant::Ci]).is_available(Feature::CiCancel));
     }
 
     #[test]

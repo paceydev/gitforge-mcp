@@ -269,6 +269,40 @@ async fn pipelines_steps_and_logs_come_from_woodpecker() {
 }
 
 #[tokio::test]
+async fn a_pipeline_is_named_by_its_address() {
+    let setup = woodpecker_repo(Caller::Admin, pipeline(42, "running", "running")).await;
+    setup
+        .get(
+            "/api/repos/12/pipelines/41",
+            pipeline(41, "failure", "failure"),
+        )
+        .await;
+    let client = setup.start(Caller::Admin, &[]).await;
+    // A pipeline's address, or the page of a workflow in it, names it too.
+    let by_address = common::call(
+        &client,
+        "ci_status",
+        args(json!({ "run": format!("{}/repos/12/pipeline/41/2", setup.wp.uri()) })),
+    )
+    .await;
+    assert_eq!(by_address["target"], "run 41", "{by_address}");
+    let elsewhere = format!("{}/repos/13/pipeline/41", setup.wp.uri());
+    let refused = common::try_call(
+        &client,
+        "ci_control",
+        args(json!({ "action": "rerun", "run": elsewhere })),
+    )
+    .await;
+    assert!(
+        refused
+            .as_ref()
+            .is_err_and(|e| e.contains("is not a run of")),
+        "{refused:?}"
+    );
+    client.cancel().await.unwrap();
+}
+
+#[tokio::test]
 async fn woodpecker_cancels_restarts_dispatches_and_lists_agents() {
     let setup = woodpecker_repo(Caller::Admin, pipeline(42, "running", "running")).await;
     setup
@@ -402,4 +436,24 @@ fn unix_now() -> i64 {
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap()
         .as_secs() as i64
+}
+
+#[tokio::test]
+async fn the_graph_takes_what_workflows_depend_on_from_woodpecker() {
+    let mut body = pipeline(42, "running", "running");
+    body["workflows"][1]["depends_on"] = json!(["build"]);
+    let setup = woodpecker_repo(Caller::Writer, body).await;
+    let (forge_var, wp_var) = (token_env(&setup.forge), token_env(&setup.wp));
+    let env = [(forge_var.as_str(), TOKEN), (wp_var.as_str(), WP_TOKEN)];
+    let page = common::ui::Page::open(setup.dir.path(), &env).await;
+    let commit = page.json("/api/commit").await;
+    let id = &commit["runs"][0]["id"];
+    let (sha, system) = (id["sha"].as_str(), id["system"].as_str());
+    let query = url::form_urlencoded::Serializer::new(String::new())
+        .append_pair("sha", sha.unwrap())
+        .append_pair("system", system.unwrap())
+        .finish();
+    let run = page.json(&format!("/api/graph?{query}")).await;
+    assert_eq!(run["graph"]["dependencies"], "reported", "{run}");
+    assert_eq!(common::ui::edges(&run), ["build > test"]);
 }

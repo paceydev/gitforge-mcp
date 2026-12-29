@@ -18,7 +18,7 @@ number; each workflow is a job, with its steps and timings. Then:
   tasks waiting for one, under `ci_systems`. Woodpecker shows these to its
   admins only.
 - Where the forge runs no CI of its own, `run` numbers are Woodpecker's
-  pipeline numbers.
+  pipeline numbers. A pipeline's address works as `run` either way.
 
 When the server starts, it looks at the statuses on the default branch's
 latest commit, and asks each Woodpecker they link to for its version

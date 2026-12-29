@@ -5,6 +5,7 @@
 //! alongside Gitea and Forgejo, so the shape is no one forge's with the
 //! others bolted on.
 
+mod contents;
 pub mod gitea;
 pub mod github;
 pub mod gitlab;
@@ -19,6 +20,7 @@ pub use http::ApiError;
 
 use crate::auth::Credential;
 use crate::ci::{Dispatched, Job, Run, RunsOf};
+use crate::graph::JobNeeds;
 use crate::pulls::{MergeStyle, NewPullRequest, PullRequest, Review, StateFilter, StatusChecks};
 use crate::remote::RepoRef;
 use crate::runners::{self, Runner, RunnerReport, Scope, ScopeOutcome};
@@ -57,6 +59,15 @@ pub trait Forge: Send + Sync {
         number: u64,
     ) -> impl Future<Output = Result<Option<Run>, ApiError>> + Send;
 
+    /// The run whose internal id is `id`, without its jobs, on a forge that
+    /// numbers its runs apart from their ids. `None` on GitHub and GitLab,
+    /// where the id is the number `run_by_number` takes.
+    fn run_by_id(
+        &self,
+        repo: &RepoRef,
+        id: u64,
+    ) -> impl Future<Output = Result<Option<Run>, ApiError>> + Send;
+
     /// Recent runs of a workflow for an event on a branch, newest first,
     /// without their jobs: the history estimates come from. Reads at most
     /// `pages` pages of the run list, and with `after`, stops after the
@@ -93,6 +104,31 @@ pub trait Forge: Send + Sync {
         &self,
         repo: &RepoRef,
         branch: &str,
+    ) -> impl Future<Output = Result<Option<String>, ApiError>> + Send;
+
+    /// What each of `run`'s jobs waits for, where the forge's API says.
+    /// `None` where only the workflow file does.
+    fn job_needs(
+        &self,
+        repo: &RepoRef,
+        run: &Run,
+    ) -> impl Future<Output = Result<Option<Vec<JobNeeds>>, ApiError>> + Send;
+
+    /// The paths of the files in directory `path` at commit `sha`; empty if
+    /// there is no such directory.
+    fn repo_dir(
+        &self,
+        repo: &RepoRef,
+        path: &str,
+        sha: &str,
+    ) -> impl Future<Output = Result<Vec<String>, ApiError>> + Send;
+
+    /// The text of the file at `path` at commit `sha`.
+    fn repo_file(
+        &self,
+        repo: &RepoRef,
+        path: &str,
+        sha: &str,
     ) -> impl Future<Output = Result<Option<String>, ApiError>> + Send;
 
     /// A job's log, or its last `tail_bytes` where the forge can serve just
@@ -293,6 +329,10 @@ impl Forge for AnyForge {
         delegate!(self, f => f.run_by_number(repo, number))
     }
 
+    async fn run_by_id(&self, repo: &RepoRef, id: u64) -> Result<Option<Run>, ApiError> {
+        delegate!(self, f => f.run_by_id(repo, id))
+    }
+
     async fn recent_runs(
         &self,
         repo: &RepoRef,
@@ -317,6 +357,32 @@ impl Forge for AnyForge {
 
     async fn branch_head(&self, repo: &RepoRef, branch: &str) -> Result<Option<String>, ApiError> {
         delegate!(self, f => f.branch_head(repo, branch))
+    }
+
+    async fn job_needs(
+        &self,
+        repo: &RepoRef,
+        run: &Run,
+    ) -> Result<Option<Vec<JobNeeds>>, ApiError> {
+        delegate!(self, f => f.job_needs(repo, run))
+    }
+
+    async fn repo_dir(
+        &self,
+        repo: &RepoRef,
+        path: &str,
+        sha: &str,
+    ) -> Result<Vec<String>, ApiError> {
+        delegate!(self, f => f.repo_dir(repo, path, sha))
+    }
+
+    async fn repo_file(
+        &self,
+        repo: &RepoRef,
+        path: &str,
+        sha: &str,
+    ) -> Result<Option<String>, ApiError> {
+        delegate!(self, f => f.repo_file(repo, path, sha))
     }
 
     async fn job_log(

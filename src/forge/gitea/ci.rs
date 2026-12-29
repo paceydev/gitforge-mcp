@@ -19,7 +19,9 @@ use serde::Deserialize;
 
 use super::GiteaFamily;
 use crate::ci::{self, CommitStatus, Job, Run, RunsOf, Source, State, Step, Task};
-use crate::forge::shapes::{ActionsJobList, ActionsRunList, PrBody, PrUser, RunNumber, nonzero};
+use crate::forge::shapes::{
+    ActionsJobList, ActionsRun, ActionsRunList, PrBody, PrUser, RunNumber, nonzero,
+};
 use crate::forge::{ApiError, User, list_runners, reaches};
 use crate::pulls::{
     self, PullRequest, Review, ReviewComment, ReviewState, StateFilter, StatusChecks,
@@ -123,7 +125,8 @@ impl GiteaFamily {
                 .find(|r| r.number == number)
         } else {
             // Gitea has no run-number filter, and its run endpoints take the
-            // internal id: passing the number there returns another run.
+            // internal id: passing the number there returns another run (see
+            // `run_ref` for telling the two apart).
             let mut found = None;
             for page in 1..=RUN_SEARCH_PAGES {
                 let url = self.repo_api(
@@ -146,6 +149,26 @@ impl GiteaFamily {
         let mut runs = vec![run];
         self.fill_jobs(repo, &mut runs, Some(&sha)).await?;
         Ok(runs.pop())
+    }
+
+    pub(super) async fn ci_run_by_id(
+        &self,
+        repo: &RepoRef,
+        id: u64,
+    ) -> Result<Option<Run>, ApiError> {
+        let url = self.repo_api(repo, &format!("/actions/runs/{id}"));
+        let run = if self.is_forgejo() {
+            self.http
+                .get_json_opt::<ForgejoRun>(&url)
+                .await?
+                .map(ForgejoRun::into_run)
+        } else {
+            self.http
+                .get_json_opt::<ActionsRun>(&url)
+                .await?
+                .map(|r| r.into_run(RunNumber::RunNumber))
+        };
+        Ok(run)
     }
 
     pub(super) async fn ci_recent_runs(

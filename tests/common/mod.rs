@@ -4,6 +4,7 @@
 
 pub mod forge;
 pub mod gitlab;
+pub mod ui;
 
 use std::path::Path;
 use std::process::Command as StdCommand;

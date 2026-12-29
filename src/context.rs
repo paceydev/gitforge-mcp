@@ -4,10 +4,12 @@
 use std::path::PathBuf;
 
 use serde::Serialize;
+use tokio_util::sync::CancellationToken;
+use tokio_util::task::TaskTracker;
 
 use crate::auth::{self, Attempt};
 use crate::cache::{Cache, CachedProbe, now_unix};
-use crate::capability::{Capabilities, Feature};
+use crate::capability::{Capabilities, Feature, Grant};
 use crate::ci::Run;
 use crate::config::Config;
 use crate::external::{self, CiSystem, Provider};
@@ -22,6 +24,38 @@ pub struct Options {
     pub config_path: Option<PathBuf>,
     /// Offer no writes, whatever the credential allows.
     pub read_only: bool,
+    /// The client this is for, when it is served over HTTP. Locally the
+    /// client is the operator's own, and may do what the credential may.
+    pub client: Option<Client>,
+}
+
+/// A client on the HTTP server, and what the operator lets it do.
+#[derive(Debug, Clone)]
+pub struct Client {
+    /// Host and provider settings validated alongside these grants.
+    pub(crate) config: std::sync::Arc<Config>,
+    pub name: String,
+    pub grants: Vec<Grant>,
+    /// Holds a token for each call in progress, so stopping the server can
+    /// wait for a change that is half made.
+    pub calls: TaskTracker,
+    /// Cancelled when the server is stopping, which ends waits for CI.
+    pub stopping: CancellationToken,
+}
+
+impl Options {
+    /// `caps`, less what this server or its client isn't allowed.
+    fn limit(&self, caps: Capabilities) -> Capabilities {
+        let caps = if self.read_only {
+            caps.read_only()
+        } else {
+            caps
+        };
+        match &self.client {
+            Some(client) => caps.granted(&client.grants),
+            None => caps,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -104,18 +138,23 @@ pub struct Session {
     pub capabilities: Capabilities,
     /// CI systems outside the forge, reached through their own API.
     pub providers: Vec<Provider>,
+    /// Remote callers have no checkout and may never read local files or variables.
+    pub over_http: bool,
 }
 
 /// Probes the forge. The session is there only when the forge answered
 /// (`Status::Live`).
 pub async fn probe(options: &Options, cache: &Cache) -> (Report, Option<Session>) {
     let mut problems = Vec::new();
-    let config = match options.config_path.as_deref() {
-        Some(path) => Config::load(path).unwrap_or_else(|e| {
-            problems.push(format!("config file ignored: {e}"));
-            Config::default()
+    let config = match &options.client {
+        Some(client) => client.config.clone(),
+        None => std::sync::Arc::new(match options.config_path.as_deref() {
+            Some(path) => Config::load(path).unwrap_or_else(|e| {
+                problems.push(format!("config file ignored: {e}"));
+                Config::default()
+            }),
+            None => Config::default(),
         }),
-        None => Config::default(),
     };
 
     let binding = match options.source.bind(&config).await {
@@ -151,17 +190,15 @@ pub async fn probe(options: &Options, cache: &Cache) -> (Report, Option<Session>
 
     let mut report = Report::empty(Status::Live);
     report.binding = Some(binding);
-    report.credential = Some(credential_report);
+    // Where the operator keeps credentials is no business of a client's.
+    report.credential = options.client.is_none().then_some(credential_report);
 
     let key = Cache::key(&repo_ref.host, &repo_ref.full_name());
     let forge = match forge::connect(&repo_ref.host, &base_url, host_config.kind, credential).await
     {
         Ok(f) => f,
         Err(e) => {
-            return (
-                fail(report, problems, e, cache, &key, options.read_only),
-                None,
-            );
+            return (fail(report, problems, e, cache, &key, options), None);
         }
     };
     report.forge = Some(forge.server().clone());
@@ -188,14 +225,11 @@ pub async fn probe(options: &Options, cache: &Cache) -> (Report, Option<Session>
             return (report, None);
         }
         Err(e) => {
-            return (
-                fail(report, problems, e, cache, &key, options.read_only),
-                None,
-            );
+            return (fail(report, problems, e, cache, &key, options), None);
         }
     };
     let (capabilities, ci_systems, providers) =
-        capabilities_with_ci(&forge, &repo_ref, &repo, &config, options.read_only).await;
+        capabilities_with_ci(&forge, &repo_ref, &repo, &config, options).await;
     report.ci_systems = ci_systems;
     report.capabilities = Some(capabilities.clone());
     cache.put(
@@ -217,6 +251,7 @@ pub async fn probe(options: &Options, cache: &Cache) -> (Report, Option<Session>
         user: report.user.clone(),
         capabilities,
         providers,
+        over_http: options.client.is_some(),
     };
     (report, Some(session))
 }
@@ -228,7 +263,7 @@ async fn capabilities_with_ci(
     repo_ref: &RepoRef,
     repo: &RepoInfo,
     config: &Config,
-    read_only: bool,
+    options: &Options,
 ) -> (Capabilities, Vec<CiSystem>, Vec<Provider>) {
     let forge_caps = Capabilities::evaluate(forge.server(), repo);
     let runs = if forge_caps.is_available(Feature::CiStatuses) {
@@ -240,8 +275,7 @@ async fn capabilities_with_ci(
     let all = providers
         .iter()
         .fold(forge_caps, |caps, p| caps.with(p.capabilities()));
-    let caps = if read_only { all.read_only() } else { all };
-    (caps, systems, providers)
+    (options.limit(all), systems, providers)
 }
 
 /// The CI outside the forge on the default branch's head: where its links
@@ -261,7 +295,7 @@ fn fail(
     error: ApiError,
     cache: &Cache,
     key: &str,
-    read_only: bool,
+    options: &Options,
 ) -> Report {
     problems.push(error.to_string());
     if !error.is_unreachable() {
@@ -273,7 +307,7 @@ fn fail(
         Some(cached) => {
             report.status = Status::Cached;
             let caps = Capabilities::evaluate(&cached.server, &cached.repo);
-            report.capabilities = Some(if read_only { caps.read_only() } else { caps });
+            report.capabilities = Some(options.limit(caps));
             report.forge = Some(cached.server);
             report.user = cached.user;
             report.repository = Some(cached.repo);

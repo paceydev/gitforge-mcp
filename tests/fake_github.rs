@@ -297,6 +297,14 @@ async fn every_job_skipped_is_nothing_ran_and_approval_is_pending() {
     );
     let skipped = common::call(&client, "ci_status", args(json!({"run": 9003}))).await;
     assert_eq!(skipped["verdict"], "nothing_ran", "{skipped}");
+    // The address, on the forge's own host name, names the same run.
+    let by_address = common::call(
+        &client,
+        "ci_status",
+        args(json!({"run": skipped["runs"][0]["url"]})),
+    )
+    .await;
+    assert_eq!(by_address["runs"], skipped["runs"], "{by_address}");
     client.cancel().await.unwrap();
 }
 

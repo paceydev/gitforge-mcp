@@ -6,7 +6,7 @@ Waits for CI on a commit to finish, then answers as `ci_status` does.
 
 | Parameter | Meaning |
 |---|---|
-| `sha`, `branch`, `run` | Which commit or run, as for [`ci_status`](ci-status.md). Default: the checkout's `HEAD`. |
+| `sha`, `branch`, `run` | Which commit or run, as for [`ci_status`](ci-status.md). Defaults to the checkout's `HEAD` locally or the default branch tip over HTTP. |
 | `timeout_seconds` | Give up after this many seconds and report where things stand. Default 300 (1800 as a task), at most 1800. |
 | `fail_fast` | Return as soon as a job fails. Default true. |
 | `jobs` | Which jobs to list: `attention` (default), `all` or `none`. |

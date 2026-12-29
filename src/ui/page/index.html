@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CI graph</title>
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/style.css">
+<script src="/app.js" type="module"></script>
+</head>
+<body>
+<header class="bar">
+  <button id="open-side" class="narrow" type="button" aria-expanded="false" aria-controls="side">Runs</button>
+  <h1 id="repo">CI graph</h1>
+  <form id="find">
+    <select id="find-kind" aria-label="Look up by">
+      <option value="branch">Branch</option>
+      <option value="sha">Commit</option>
+      <option value="run">Run number or URL</option>
+    </select>
+    <input id="find-value" aria-label="Branch, commit or run number or URL" autocomplete="off" spellcheck="false">
+    <button type="submit">Show</button>
+    <button id="find-head" type="button">Checkout</button>
+  </form>
+</header>
+<main>
+  <nav id="side" aria-label="Runs and workflow files">
+    <p id="commit" class="commit"></p>
+    <div id="notes"></div>
+    <section><h2>Runs</h2><ul id="runs" class="picks"></ul></section>
+    <section id="files-section"><h2>Workflow files</h2><p id="files-note" class="quiet"></p><ul id="files" class="picks"></ul></section>
+    <section id="recent-section" hidden><h2>Earlier runs</h2><p id="recent-note" class="quiet"></p><ul id="recent" class="picks"></ul></section>
+  </nav>
+  <section id="stage" aria-label="Dependency graph">
+    <div class="title">
+      <div class="heading"><h2 id="run-title">Loading</h2><p id="run-line" class="quiet"></p><p id="run-time" class="quiet"></p></div>
+      <p id="stale" class="stale" role="status" hidden></p>
+    </div>
+    <div class="tools" role="toolbar" aria-label="Graph">
+      <span class="search"><input id="search" type="search" placeholder="Find a job" aria-label="Find a job" autocomplete="off" spellcheck="false"><output id="matches" for="search"></output></span>
+      <span class="zoom"><button id="zoom-out" type="button" aria-label="Zoom out">−</button><button id="zoom-in" type="button" aria-label="Zoom in">+</button><button id="fit" type="button">Fit</button><button id="reset" type="button">Reset</button></span>
+      <label class="check"><input id="group" type="checkbox"> Group passed and skipped</label>
+      <label class="check"><input id="all-edges" type="checkbox"> All dependencies</label>
+      <span id="edge-count" class="quiet"></span>
+    </div>
+    <div id="canvas">
+      <svg id="graph" role="group" aria-label="Jobs, from left to right in the order they can run"><g id="view"><g id="edges"></g><g id="nodes"></g></g></svg>
+      <p id="empty" hidden></p>
+      <details id="notices" hidden><summary></summary><ul></ul></details>
+    </div>
+  </section>
+  <aside id="panel" aria-label="Job" hidden></aside>
+</main>
+</body>
+</html>

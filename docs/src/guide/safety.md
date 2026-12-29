@@ -24,7 +24,10 @@ call is the easy one, and so that a refusal always says why.
 | A Jenkins parameter dropped without a word | `dispatch` refuses a parameter the job doesn't define, before sending anything. `rerun` refuses a build with a password or file parameter it can't repeat. |
 | A token in a log, an error or a reply | Credentials live in a type that won't print itself, and the tests check tool output for them. |
 | A token sent to the wrong host | A token goes only to the host it was given for: a forge token to the forge, a Woodpecker token to that Woodpecker. |
+| A client on the [HTTP server](http.md) doing more than you meant | Each has its own token, repositories and grants. Without a grant it only reads CI and pull requests. Other repositories' names are withheld too. |
+| A web page calling the HTTP server | Requests need a token, and a `Host` or `Origin` the server doesn't know is refused. |
 | A token on a command line | The server finds credentials itself. The agent never sees a token or a command carrying one. |
+| Another website, machine or account reading CI through [`gitforge-mcp ui`](ui.md) | The page listens on the loopback address, checks each request's `Host` and origin, and needs a cookie from a link that works once. It is read-only and never gets a token. |
 | A token in a remote URL | The URL is shown with its credentials removed. |
 
 ## Only what will work is offered

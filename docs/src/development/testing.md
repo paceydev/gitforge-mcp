@@ -14,7 +14,9 @@ scripts/docs/build.sh              # this site, with llms.txt (needs mdbook)
 |---|---|---|
 | Unit tests | `src/` | Verdict rules, capability thresholds, parsing, estimates. |
 | Stdio and handshake | `tests/stdio.rs`, `tests/handshake.rs` | The real binary speaks MCP, on the raw wire too. |
+| HTTP server | `tests/http.rs` | Who gets in, what each client may do, and what happens to a call when its client or the server goes away. |
 | Fake forges | `tests/fake_forge.rs`, `fake_github.rs`, `fake_gitlab*.rs`, `fake_woodpecker.rs`, `fake_jenkins.rs`, `fake_estimates.rs` | Each tool against mocked API responses, including refusals and errors. |
+| The CI graph | `tests/fake_ui.rs`, `tests/fake_estimates.rs`, `src/graph/`, `src/ui/` | What `gitforge-mcp ui` says about a run, its groups and likely finish, a workflow file and a log, whom it refuses, and that no reply has a token. |
 | Recorded API replay | `tests/replay_forgejo15.rs`, `tests/fixtures/forgejo15` | Real API states that once produced a confident wrong answer. Verdicts must stay right for every one. |
 | Documentation | `tests/docs.rs` | Every tool, action, parameter and command is documented here, every page is in the table of contents, and every link resolves. |
 | Contract tests | `tests/contract*.rs` | What every tool reports against real Gitea, Forgejo, Woodpecker and Jenkins builds. |
