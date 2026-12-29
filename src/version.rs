@@ -122,6 +122,9 @@ pub const GITLAB_18_1: Version = Version::new(18, 1, 0);
 /// A pipeline's trigger jobs are at `trigger_jobs`; before, `bridges`.
 pub const GITLAB_19_2: Version = Version::new(19, 2, 0);
 
+/// Woodpecker's API says what each workflow waits for (`depends_on`).
+pub const WOODPECKER_3_19: Version = Version::new(3, 19, 0);
+
 /// A server version, compared numerically.
 ///
 /// Gitea numbered its releases 1.x up to 1.27 and then switched to integer

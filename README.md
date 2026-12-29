@@ -127,6 +127,7 @@ from a preauthorized file or environment variable. Set public variables inline w
 | Configuration and read-only mode | [Configuration](docs/src/guide/configuration.md) |
 | Write safeguards and limitations | [Safety and permissions](docs/src/guide/safety.md) |
 | Commands and exit codes | [Command line](docs/src/guide/command-line.md) |
+| Runs and workflow files as graphs | [The CI graph](docs/src/guide/ui.md) |
 | Tools and parameters | [Tool reference](docs/src/tools/index.md) |
 | Supported forge versions and features | [Compatibility](docs/src/reference/forges.md) |
 | External CI | [Woodpecker](docs/src/ci/woodpecker.md), [Jenkins](docs/src/ci/jenkins.md), [commit statuses](docs/src/ci/statuses.md) |

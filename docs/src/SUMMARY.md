@@ -9,6 +9,7 @@
 - [Configuration](guide/configuration.md)
 - [Safety and permissions](guide/safety.md)
 - [The command line](guide/command-line.md)
+- [The CI graph](guide/ui.md)
 - [Why a server and not a skill](guide/why-a-server.md)
 
 # Tools

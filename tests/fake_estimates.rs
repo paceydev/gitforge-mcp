@@ -193,3 +193,29 @@ async fn ci_estimate_gives_the_spread_by_job_set_before_a_push() {
     assert!(summary.contains("2 jobs (3 runs): 15m"), "{summary}");
     client.cancel().await.unwrap();
 }
+
+#[tokio::test]
+async fn the_page_gives_the_estimate_ci_status_gives() {
+    let (dir, forge) = setup().await;
+    let page = common::ui::Page::open(dir.path(), &[(token_env(&forge).as_str(), TOKEN)]).await;
+    // The run is found by number in the whole list, too.
+    let started = page.json("/api/commit").await["runs"][0]["started_at"].clone();
+    get(
+        &forge,
+        "/api/v1/repos/acme/widgets/actions/runs",
+        json!({ "workflow_runs": [{
+            "id": 41, "run_number": 7, "head_sha": "a".repeat(40), "head_branch": "main",
+            "event": "push", "status": "in_progress", "display_title": "one",
+            "path": "ci.yml@refs/heads/main", "started_at": started
+        }]}),
+        None,
+    )
+    .await;
+    for _ in 0..2 {
+        let reply = page.json("/api/estimate?run=7").await;
+        let pass = &reply["estimate"]["pass"];
+        assert_eq!(pass["median_seconds"], 900, "{reply}");
+        assert!(pass["likely_at"].is_string(), "{reply}");
+    }
+    forge.verify().await;
+}

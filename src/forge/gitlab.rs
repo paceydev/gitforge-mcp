@@ -17,6 +17,7 @@ mod ci;
 mod control;
 mod hooks;
 mod jobs;
+mod needs;
 mod pulls;
 mod reviews;
 mod runners;
@@ -30,6 +31,7 @@ use super::http::{Http, TokenScheme};
 use super::{ApiError, Forge, Permissions, RepoInfo, ServerInfo, User, segment};
 use crate::auth::Credential;
 use crate::ci::{Dispatched, Job, Run, RunsOf};
+use crate::graph::JobNeeds;
 use crate::pulls::{MergeStyle, NewPullRequest, PullRequest, Review, StateFilter, StatusChecks};
 use crate::remote::RepoRef;
 use crate::runners::RunnerReport;
@@ -284,6 +286,32 @@ impl Forge for Gitlab {
 
     async fn branch_head(&self, repo: &RepoRef, branch: &str) -> Result<Option<String>, ApiError> {
         self.ci_branch_head(repo, branch).await
+    }
+
+    async fn job_needs(
+        &self,
+        repo: &RepoRef,
+        run: &Run,
+    ) -> Result<Option<Vec<JobNeeds>>, ApiError> {
+        self.ci_job_needs(repo, run).await.map(Some)
+    }
+
+    async fn repo_dir(
+        &self,
+        _repo: &RepoRef,
+        _path: &str,
+        _sha: &str,
+    ) -> Result<Vec<String>, ApiError> {
+        unsupported("listing a repository's files")
+    }
+
+    async fn repo_file(
+        &self,
+        _repo: &RepoRef,
+        _path: &str,
+        _sha: &str,
+    ) -> Result<Option<String>, ApiError> {
+        unsupported("reading a repository's files")
     }
 
     async fn job_log(

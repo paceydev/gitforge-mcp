@@ -128,6 +128,10 @@ pub struct Workflow {
     pub finished: i64,
     #[serde(default)]
     pub children: Vec<ApiStep>,
+    /// The workflows it waits for, by name. Sent from 3.19, and left out
+    /// when there are none.
+    #[serde(default)]
+    pub depends_on: Vec<String>,
 }
 
 #[derive(Debug, Clone, Deserialize)]

@@ -64,16 +64,16 @@ pub struct Target {
     pub run: Option<RunRef>,
 }
 
-struct Selected {
+pub(crate) struct Selected {
     /// The commit, when the selection was by commit or branch.
-    sha: Option<String>,
+    pub sha: Option<String>,
     /// How the selection was made, for the reply.
-    label: String,
-    runs: Vec<Run>,
-    notes: Vec<String>,
+    pub label: String,
+    pub runs: Vec<Run>,
+    pub notes: Vec<String>,
 }
 
-async fn select(
+pub(crate) async fn select(
     session: &Session,
     target: &Target,
     purpose: Purpose,
@@ -263,7 +263,7 @@ fn reads_ci(session: &Session) -> bool {
 
 /// Every run for `sha`: the forge's own (Actions) runs, then CI outside the
 /// forge (Woodpecker, Jenkins…) as reported through commit statuses.
-async fn runs_for(session: &Session, sha: &str) -> Result<Vec<Run>, ApiError> {
+pub(crate) async fn runs_for(session: &Session, sha: &str) -> Result<Vec<Run>, ApiError> {
     let mut runs = if session.capabilities.is_available(Feature::CiRuns) {
         session.forge.runs_for_commit(&session.repo, sha).await?
     } else {
@@ -290,7 +290,7 @@ fn provider_with<'a>(
 
 /// Whether `feature` is available for `run`: from the forge for its own
 /// runs, from the CI system outside it for the rest.
-fn available_for(session: &Session, run: &Run, feature: Feature) -> bool {
+pub(crate) fn available_for(session: &Session, run: &Run, feature: Feature) -> bool {
     match &run.external {
         None => session.capabilities.available_on(feature, None),
         Some(_) => provider_with(session, run, feature).is_some(),
@@ -349,7 +349,7 @@ fn needs_checkout(session: &Session, so: &str) -> Result<(), ToolError> {
 }
 
 /// Runs git in the checkout. `None` if git failed or there is no checkout.
-async fn local_git(session: &Session, args: &[&str]) -> Option<String> {
+pub(crate) async fn local_git(session: &Session, args: &[&str]) -> Option<String> {
     let out = Command::new("git")
         .arg("-C")
         .arg(session.dir.as_ref()?)
@@ -372,12 +372,16 @@ fn short(sha: &str) -> &str {
 
 /// Each workflow's stored history, read once per call; keyed by workflow,
 /// event and branch.
-type Histories = std::collections::HashMap<(String, String, String), estimate::Series>;
+pub(crate) type Histories = std::collections::HashMap<(String, String, String), estimate::Series>;
 
 /// Forecasts for the runs that haven't finished, with what their waiting
 /// jobs wait for where no runner is free, and what else is on the runners
 /// of a run that has gone on longer than usual.
-async fn estimates(session: &Session, runs: &[Run], histories: &mut Histories) -> Vec<Eta> {
+pub(crate) async fn estimates(
+    session: &Session,
+    runs: &[Run],
+    histories: &mut Histories,
+) -> Vec<Eta> {
     let now = jiff::Timestamp::now();
     let mut unfinished = Vec::new();
     // CI outside the forge has no run history to learn from here.
@@ -858,7 +862,7 @@ fn nothing_to_read(runs: &[Run], by_name: bool) -> String {
 
 /// One job's log, cut as asked; a log the forge won't give becomes an
 /// error in its place rather than failing the whole call.
-async fn read_log(session: &Session, run: &Run, job: &ci::Job, how: &Cut) -> ToolResult {
+pub(crate) async fn read_log(session: &Session, run: &Run, job: &ci::Job, how: &Cut) -> ToolResult {
     // A tail needs only the end of the log; a grep needs all of it.
     let tail_bytes = match (&how.grep, how.tail) {
         (None, Some(n)) => Some((n as u64 * TAIL_BYTES_PER_LINE).max(MIN_TAIL_BYTES)),

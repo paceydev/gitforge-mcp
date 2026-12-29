@@ -6,13 +6,13 @@
 
 mod common;
 
-use common::forge::TOKEN;
+use common::forge::{TOKEN, token_env};
 use common::gitlab::{
     DEVELOPER, FORK, MAINTAINER, PROJECT, args, commit, detail, fake_gitlab, get, job,
     merge_request, pipeline, start, with,
 };
 use serde_json::{Value, json};
-use wiremock::matchers::{method, path, query_param};
+use wiremock::matchers::{body_partial_json, header, method, path, query_param};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
 /// `ci_status` for a commit whose one pipeline has `status` and `jobs`.
@@ -475,4 +475,55 @@ async fn runners_are_matched_by_their_tags() {
         .collect();
     assert_eq!(idle, [1, 1, 0], "{report}");
     client.cancel().await.unwrap();
+}
+
+#[tokio::test]
+async fn the_graph_takes_needs_and_stages_from_graphql() {
+    let dir = tempfile::tempdir().unwrap();
+    let (forge, sha) = fake_gitlab(dir.path(), DEVELOPER).await;
+    let body = pipeline(71, &sha, "running");
+    commit(&forge, &sha, vec![body.clone()], json!([])).await;
+    let jobs = json!([
+        job(1, "compile", "success"),
+        job(2, "unit", "running"),
+        job(3, "ship", "created")
+    ]);
+    detail(&forge, PROJECT, body, jobs, json!([])).await;
+    let asked = |name: &str, how: &str, stage: &str, needs: Value| json!({ "name": name, "schedulingType": how, "stage": { "name": stage }, "needs": { "nodes": needs } });
+    let pages = [
+        (
+            Value::Null,
+            json!([
+                asked("compile", "stage", "build", json!([])),
+                asked("unit", "dag", "test", json!([{ "name": "compile" }]))
+            ]),
+        ),
+        (
+            json!("next"),
+            json!([asked("ship", "stage", "deploy", json!([]))]),
+        ),
+    ];
+    for (after, nodes) in pages {
+        let more = after.is_null();
+        Mock::given(method("POST"))
+            .and(path("/api/graphql"))
+            .and(header("authorization", format!("Bearer {TOKEN}").as_str()))
+            .and(body_partial_json(json!({ "variables": {
+                "project": "acme/platform/widgets", "id": "gid://gitlab/Ci::Pipeline/71", "after": after
+            } })))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({ "data": { "project": { "pipeline": {
+                "stages": { "nodes": [{ "name": "build" }, { "name": "test" }, { "name": "deploy" }] },
+                "jobs": { "pageInfo": { "hasNextPage": more, "endCursor": "next" }, "nodes": nodes }
+            } } } })))
+            .expect(1)
+            .mount(&forge)
+            .await;
+    }
+    let var = token_env(&forge);
+    let page = common::ui::Page::open(dir.path(), &[(var.as_str(), TOKEN)]).await;
+    let run = page.json("/api/graph?run=71").await;
+    assert_eq!(run["graph"]["dependencies"], "reported", "{run}");
+    assert_eq!(common::ui::edges(&run), ["compile > unit", "unit > ship"]);
+    let commit = page.json("/api/commit").await;
+    assert_eq!(commit["previews"], false);
 }

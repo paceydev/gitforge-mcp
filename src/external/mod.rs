@@ -21,10 +21,11 @@ use crate::capability::{self, Availability, CiAccess};
 use crate::ci::{Dispatched, Job, Run};
 use crate::config::Config;
 use crate::forge::ApiError;
+use crate::graph::JobNeeds;
 use crate::runners::RunnerReport;
 use crate::site::{Permissions, User};
 pub use crate::version::CiKind;
-use crate::version::Version;
+use crate::version::{Version, WOODPECKER_3_19};
 
 use jenkins::Jenkins;
 use woodpecker::Woodpecker;
@@ -479,6 +480,32 @@ impl Provider {
                 &format!("ci/woodpecker/{event}"),
             )
         }))
+    }
+
+    /// What each job of pipeline `number` waits for, or why this system
+    /// doesn't say.
+    pub async fn job_needs(&self, number: u64) -> Result<Result<Vec<JobNeeds>, String>, ApiError> {
+        let Client::Woodpecker(w) = &self.client else {
+            return Ok(Err(
+                "Jenkins doesn't say what a build waits for; its stages are listed as steps."
+                    .into(),
+            ));
+        };
+        if self.version.is_some_and(|v| v < WOODPECKER_3_19) {
+            return Ok(Err(
+                "Woodpecker says what each workflow waits for from 3.19.0 on.".into(),
+            ));
+        }
+        let pipeline = w.pipeline(number).await?;
+        Ok(Ok(pipeline
+            .map(|p| p.workflows)
+            .unwrap_or_default()
+            .into_iter()
+            .map(|w| JobNeeds {
+                job: w.name,
+                needs: w.depends_on,
+            })
+            .collect()))
     }
 
     /// The log of `job` in pipeline `number`: on Woodpecker its failed

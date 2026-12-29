@@ -141,6 +141,18 @@ must report individual step results for this warning to appear.
 
 When it ends it prints the `ci_wait` result as JSON on stdout.
 
+## `gitforge-mcp ui`
+
+Shows CI runs and workflow files as interactive dependency graphs, with how
+long a run took or will likely take, on a page served to this machine only. It prints a link that works once, and runs until
+stopped. See [The CI graph](ui.md).
+
+```bash
+gitforge-mcp ui
+```
+
+`--port` chooses the port; without it, any free one is used.
+
 ## `gitforge-mcp auth`
 
 Manages the token kept in the OS keyring. See [Credentials](credentials.md).
