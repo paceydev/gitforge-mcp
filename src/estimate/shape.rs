@@ -1,14 +1,11 @@
 //! Job sets, and the history of a workflow read through them.
 
-use std::future::Future;
-use std::pin::Pin;
-use std::task::Poll;
-
 use serde::Serialize;
 
 use super::{FAIL_SAMPLES, MIN_SAMPLES, PASS_SAMPLES, Spread};
 use crate::cache::now_unix;
 use crate::ci::{self, Job, Run, RunsOf, Source, State};
+use crate::concurrent::join_all;
 use crate::context::Session;
 use crate::forge::{ApiError, Forge};
 use crate::history::{PastRun, Series, Store};
@@ -25,7 +22,8 @@ const JOB_READS_PER_CALL: usize = 20;
 /// Job reads in flight at once.
 const CONCURRENT_READS: usize = 5;
 
-/// The jobs that ran: the names of jobs not skipped, sorted. `None` when
+/// The jobs that ran: the names of jobs neither skipped nor left for
+/// someone to start by hand, sorted. `None` when
 /// the forge listed no actual job.
 pub fn job_set(jobs: &[Job]) -> Option<Vec<String>> {
     let listed: Vec<&Job> = jobs.iter().filter(|j| j.source != Source::Run).collect();
@@ -34,7 +32,7 @@ pub fn job_set(jobs: &[Job]) -> Option<Vec<String>> {
     }
     let mut names: Vec<String> = listed
         .iter()
-        .filter(|j| j.state != State::Skipped)
+        .filter(|j| !j.ran_nothing())
         .map(|j| j.name.clone())
         .collect();
     names.sort_unstable();
@@ -62,9 +60,9 @@ enum Decision {
     Undecided,
 }
 
-fn decided(state: State) -> Decision {
-    match state {
-        State::Skipped => Decision::Skipped,
+fn decided(job: &Job) -> Decision {
+    match job.state {
+        _ if job.ran_nothing() => Decision::Skipped,
         State::Blocked | State::Unknown => Decision::Undecided,
         _ => Decision::Runs,
     }
@@ -75,7 +73,7 @@ impl KnownJobs {
         let listed = || run.jobs.iter().filter(|j| j.source != Source::Run);
         let named = |decision: Decision| {
             listed()
-                .filter(|j| decided(j.state) == decision)
+                .filter(|j| decided(j) == decision)
                 .map(|j| j.name.clone())
                 .collect()
         };
@@ -83,7 +81,7 @@ impl KnownJobs {
             ran: named(Decision::Runs),
             skipped: named(Decision::Skipped),
             undecided: listed()
-                .filter(|j| decided(j.state) == Decision::Undecided)
+                .filter(|j| decided(j) == Decision::Undecided)
                 .count(),
         }
     }
@@ -274,34 +272,9 @@ pub fn first_failure(run: &Run, jobs: &[Job]) -> Option<i64> {
         return None;
     }
     jobs.iter()
-        .filter(|j| j.state == State::Failure)
+        .filter(|j| j.state == State::Failure && j.is_failure())
         .filter_map(|j| ci::seconds_between(run.started_at.as_deref(), j.finished_at.as_deref()))
         .min()
-}
-
-/// Runs every future to completion, together, and returns their outputs
-/// in order.
-async fn join_all<F: Future>(futures: Vec<F>) -> Vec<F::Output> {
-    let mut pending: Vec<Option<Pin<Box<F>>>> =
-        futures.into_iter().map(|f| Some(Box::pin(f))).collect();
-    let mut done: Vec<Option<F::Output>> = pending.iter().map(|_| None).collect();
-    std::future::poll_fn(|cx| {
-        for (slot, out) in pending.iter_mut().zip(done.iter_mut()) {
-            if let Some(future) = slot
-                && let Poll::Ready(value) = future.as_mut().poll(cx)
-            {
-                *out = Some(value);
-                *slot = None;
-            }
-        }
-        if pending.iter().all(Option::is_none) {
-            Poll::Ready(())
-        } else {
-            Poll::Pending
-        }
-    })
-    .await;
-    done.into_iter().flatten().collect()
 }
 
 #[cfg(test)]
@@ -323,6 +296,7 @@ pub(crate) mod tests {
             started_at: None,
             finished_at: None,
             duration_seconds: None,
+            optional: false,
             source: Source::Jobs,
             url: None,
             steps: Vec::new(),
@@ -448,7 +422,7 @@ pub(crate) mod tests {
             .build()
             .unwrap()
             .block_on(join_all(vec![
-                Box::pin(async { 1 }) as Pin<Box<dyn Future<Output = i32>>>,
+                Box::pin(async { 1 }) as std::pin::Pin<Box<dyn Future<Output = i32>>>,
                 Box::pin(async {
                     tokio::task::yield_now().await;
                     2

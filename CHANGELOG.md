@@ -6,6 +6,24 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.2.6] - 2026-12-29
+
+### Security
+
+- Update zbus and zbus_macros to 5.19.1 for RUSTSEC-2026-0724.
+
+### Added
+
+- Automate MCP Registry publication after each Cargo release and configure dependency licence checks with cargo-deny.
+
+- Read GitLab: pipelines, jobs, logs, duration estimates, runners, merge requests and their reviews, on gitlab.com and on GitLab 17.0 or later (set `kind = "gitlab"` for its host). Projects in nested groups work.
+- Change GitLab: open, merge and auto-merge merge requests; cancel pipelines, retry their failed jobs and start new ones; and plan, apply and revert project settings, protected branches and webhooks. CI/CD variables aren't supported yet.
+- Mark CI jobs that don't decide the result `optional`, on GitLab: those allowed to fail, and manual jobs nobody has to start.
+
+### Fixed
+
+- Refuse a remote whose path is longer than `<owner>/<repo>` instead of using its last two parts, which could name another repository. An SSH remote that repeats the path a forge is served under still works when `base_url` includes that path.
+
 ## [0.2.5] - 2026-12-19
 
 ### Added

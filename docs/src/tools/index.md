@@ -37,7 +37,7 @@ of:
 |---|---|
 | `sha` | A commit sha, full or abbreviated. |
 | `branch` | A branch on the forge: its latest commit, which may not be what you have checked out. |
-| `run` | A run number, as in the forge's run URLs. On GitHub, the run id. Where the forge runs no CI of its own, a Woodpecker pipeline number. |
+| `run` | A run number, as in the forge's run URLs. On GitHub, the run id; on GitLab, the pipeline id. Where the forge runs no CI of its own, a Woodpecker pipeline number. |
 
 If `HEAD` has no runs, the reply says why when the forge's copy of the
 branch is elsewhere: `HEAD` is behind it, ahead and not pushed, or

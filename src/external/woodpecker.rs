@@ -272,6 +272,7 @@ pub fn to_run(pipeline: &Pipeline, link: &Link, system: &str) -> Run {
                 started_at: time(w.started),
                 finished_at: time(w.finished),
                 duration_seconds: seconds(w.started, w.finished),
+                optional: false,
                 source: Source::Api,
                 url: Some(page(Some(w.pid))),
                 steps: Job::keep_steps(job_state, steps(w, run_state)),

@@ -144,15 +144,27 @@ const TASK_POLL_INTERVAL_MS: u64 = 5_000;
 const FIRST_PROBE_TIMEOUT: Duration = Duration::from_secs(15);
 
 const INSTRUCTIONS: &str = "gitforge-mcp works on the git repository this server was started in, \
-on whichever forge its remote points at (Gitea, Forgejo or GitHub). Only tools this forge, its \
+on whichever forge its remote points at (Gitea, Forgejo, GitHub or GitLab). Only tools this forge, its \
 version and your access support are listed. Call forge_context to see which repository and \
 forge this is, who you are signed in as, and why any capability is unavailable. CI tools look at \
 the checkout's HEAD unless given a sha, branch or run number.";
 
+/// The same for a server given a repository's URL. It can't name a command
+/// to run in the background: that needs the checkout.
+const INSTRUCTIONS_WITHOUT_CHECKOUT: &str = "gitforge-mcp works on one repository on a forge \
+(Gitea, Forgejo, GitHub or GitLab), chosen when this server was started. It has no local checkout, so give \
+CI tools a sha (all 40 characters), branch or run number, and give pull_request's create a head \
+branch. Only tools this forge, its version and your access support are listed. Call forge_context \
+to see which repository and forge this is, who you are signed in as, and why any capability is \
+unavailable.";
+
 /// The instructions, with how to wait for CI without holding up the
 /// conversation: an MCP tool call blocks the turn unless the client runs it
 /// as a task, but a shell command can run in the background.
-fn instructions(dir: &std::path::Path) -> String {
+fn instructions(dir: Option<&std::path::Path>) -> String {
+    let Some(dir) = dir else {
+        return INSTRUCTIONS_WITHOUT_CHECKOUT.to_owned();
+    };
     format!(
         "{INSTRUCTIONS}\n\nTo wait for CI without blocking: if you can run shell commands in the \
 background, prefer running `{}` (add one of --sha, --branch or --run to choose the commit) in the \
@@ -216,7 +228,8 @@ fn shell_quote(s: &str) -> String {
 /// ci_wait's description, ending with the command to run instead when the
 /// agent can run it in the background: an agent may read tool
 /// descriptions without the server's instructions.
-fn describe_ci_wait(tools: &mut [Tool], dir: &std::path::Path) {
+fn describe_ci_wait(tools: &mut [Tool], dir: Option<&std::path::Path>) {
+    let Some(dir) = dir else { return };
     for tool in tools.iter_mut().filter(|t| t.name == "ci_wait") {
         let base = tool.description.as_deref().unwrap_or_default();
         tool.description = Some(
@@ -562,6 +575,7 @@ give an ETA for runs in progress.",
         description = "Change CI: cancel a run that hasn't finished, rerun a finished run (rerun) or only its failed \
 jobs (rerun_failed), or start a workflow_dispatch workflow (dispatch, with workflow, ref and inputs). For cancel and \
 the reruns, name the run with run=<number>, or a sha or branch with exactly one run (default: the checkout's HEAD). \
+On GitLab, dispatch starts a pipeline and needs no workflow. \
 Only the actions this forge's version and your access allow are listed. On Woodpecker, rerun restarts the whole \
 pipeline as a new one and dispatch starts a manual pipeline (inputs become variables). These change CI: act only \
 when the user asked for it.",
@@ -605,7 +619,8 @@ comments on lines of the diff (path, line, diff hunk), by default only what is s
 for the rest). action=create opens one (head defaults to the checkout's branch, base to the default \
 branch). action=merge merges one, refusing if its head moved from expected_head_sha, it conflicts, or (unless \
 require_ci=false) its CI hasn't passed. action=merge_when_ready merges once CI passes: at once if it already has, \
-otherwise the forge merges it when the checks its base branch requires pass (refused if the base requires none); \
+otherwise the forge merges it when the checks its base branch requires pass (refused if the base requires none), \
+or on GitLab its pipeline; \
 cancel_auto_merge cancels that. Only the actions your access allows are listed; create and the merges change the \
 forge, so use them only when the user asked.",
         annotations(read_only_hint = true, open_world_hint = true)
@@ -627,13 +642,14 @@ private, has_issues, has_wiki), merge (allowed_styles, default_style, delete_bra
 branch_protection (rules by pattern: require_pull_request, required_approvals, dismiss_stale_approvals, \
 required_checks, require_up_to_date, require_signed_commits, push_allowlist, and enforce_admins on GitHub or \
 block_on_rejected_reviews on Gitea and Forgejo) and webhooks (by id: url, content_type, events, active, and \
-branch_filter and type on Gitea and Forgejo; secret is write-only). action=get (default) reads one section or all. \
+branch_filter and type on Gitea and Forgejo; secret is write-only). GitLab has fewer and some of its own: get \
+shows them. action=get (default) reads one section or all. \
 To change settings: action=plan with section and changes shows each change (from, to) and a fingerprint; show it \
 to the user; then action=apply with the same section, changes and fingerprint makes it, refusing if the section \
 changed since the plan, and returns a revert object; action=revert with that object undoes it, refusing if the \
 section changed after the apply. Fields already as asked are left alone. A webhook's secret is never shown and \
 can't be restored by revert. action=test_webhook sends a webhook a test delivery; webhook_deliveries lists its \
-recent ones (GitHub). On GitHub, a rule's pattern is an existing branch's name. Only the actions your access \
+recent ones (GitHub, GitLab). On GitHub, a rule's pattern is an existing branch's name. Only the actions your access \
 allows are listed; apply, revert and test_webhook change the repository, so use them only when the user asked.",
         annotations(read_only_hint = true, open_world_hint = true)
     )]
@@ -820,7 +836,7 @@ impl ServerHandler for GitforgeServer {
                 .enable_tasks()
                 .build(),
         )
-        .with_instructions(instructions(&self.inner.options.dir));
+        .with_instructions(instructions(self.inner.options.source.dir()));
         config.server_info = Implementation::new("gitforge-mcp", env!("CARGO_PKG_VERSION"));
         config
     }
@@ -835,7 +851,7 @@ impl ServerHandler for GitforgeServer {
             Err(_) => None,
         };
         let mut tools = offered(self.tool_router.list_all(), caps.as_ref());
-        describe_ci_wait(&mut tools, &self.inner.options.dir);
+        describe_ci_wait(&mut tools, self.inner.options.source.dir());
         *self
             .inner
             .advertised
@@ -956,11 +972,11 @@ mod tests {
     fn instructions_and_ci_wait_name_the_background_command() {
         let dir = std::path::Path::new("/srv/widgets");
         let command = background_wait(dir);
-        assert!(instructions(dir).contains(&format!("prefer running `{command}`")));
+        assert!(instructions(Some(dir)).contains(&format!("prefer running `{command}`")));
 
         let mut tools = server().tool_router.list_all();
         let before: Vec<_> = tools.iter().map(|t| t.description.clone()).collect();
-        describe_ci_wait(&mut tools, dir);
+        describe_ci_wait(&mut tools, Some(dir));
         for (tool, was) in tools.iter().zip(before) {
             let now = tool.description.as_deref().unwrap_or_default();
             if tool.name == "ci_wait" {
@@ -975,44 +991,81 @@ mod tests {
     }
 
     #[test]
+    fn without_a_checkout_no_background_command_is_offered() {
+        let text = instructions(None);
+        assert!(text.contains("no local checkout"), "{text}");
+        assert!(!text.contains("--dir"), "{text}");
+        let mut tools = server().tool_router.list_all();
+        let before = serde_json::to_value(&tools).unwrap();
+        describe_ci_wait(&mut tools, None);
+        assert_eq!(serde_json::to_value(&tools).unwrap(), before);
+    }
+
+    #[test]
     fn every_registered_tool_has_a_gate() {
         for tool in server().tool_router.list_all() {
             assert!(gate_for(&tool.name).is_some(), "{} has no gate", tool.name);
         }
     }
 
+    use crate::capability::Support;
+    use crate::remote::RepoSource;
     use crate::site::{Permissions, RepoInfo, ServerInfo};
     use crate::version::{ForgeKind, Version};
 
     fn caps(kind: ForgeKind, version: (u64, u64), admin: bool, push: bool) -> Capabilities {
-        Capabilities::evaluate(
-            &ServerInfo {
-                kind,
-                version: Some(Version::new(version.0, version.1, 0)),
-                version_raw: None,
-                detected_by: "test".into(),
+        let (server, repo) = forge(kind, version, admin, push);
+        Capabilities::evaluate(&server, &repo)
+    }
+
+    fn forge(
+        kind: ForgeKind,
+        version: (u64, u64),
+        admin: bool,
+        push: bool,
+    ) -> (ServerInfo, RepoInfo) {
+        let server = ServerInfo {
+            kind,
+            version: Some(Version::new(version.0, version.1, 0)),
+            version_raw: None,
+            detected_by: "test".into(),
+        };
+        let repo = RepoInfo {
+            full_name: "acme/widgets".into(),
+            default_branch: "main".into(),
+            private: true,
+            archived: false,
+            permissions: Permissions {
+                admin,
+                push,
+                pull: true,
             },
-            &RepoInfo {
-                full_name: "acme/widgets".into(),
-                default_branch: "main".into(),
-                private: true,
-                archived: false,
-                permissions: Permissions {
-                    admin,
-                    push,
-                    pull: true,
-                },
-                actions_enabled: Some(true),
-                auto_merge_allowed: None,
-            },
-        )
+            actions_enabled: Some(true),
+            auto_merge_allowed: None,
+        };
+        (server, repo)
+    }
+
+    /// What a new forge kind starts as, however much access the user has.
+    #[test]
+    fn a_forge_with_nothing_built_offers_only_forge_context() {
+        let (info, repo) = forge(ForgeKind::Gitea, (28, 3), true, true);
+        let caps = Capabilities::evaluate_with(|_| Support::NotYetImplemented, &info, &repo);
+        let tools = offered(server().tool_router.list_all(), Some(&caps));
+        let names: Vec<_> = tools.iter().map(|t| t.name.as_ref()).collect();
+        assert_eq!(names, ["forge_context"]);
+        for (tool, _, _) in ACTIONS {
+            assert_eq!(allowed_actions(tool, Some(&caps)), Some(vec![]), "{tool}");
+        }
     }
 
     fn server() -> GitforgeServer {
         GitforgeServer::new(
             Options {
-                dir: ".".into(),
-                remote: None,
+                source: RepoSource::Checkout {
+                    dir: ".".into(),
+                    remote: None,
+                },
                 config_path: None,
                 read_only: false,
             },

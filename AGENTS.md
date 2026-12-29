@@ -1,7 +1,8 @@
 # Notes for coding agents
 
 gitforge-mcp is a Rust MCP server (rmcp 3.x, stdio) for CI, pull requests and
-repository settings on Gitea, Forgejo and GitHub. Read CONTRIBUTING.md first.
+repository settings on Gitea, Forgejo, GitHub and GitLab. Read
+CONTRIBUTING.md first.
 
 ## Commands
 
@@ -12,9 +13,9 @@ repository settings on Gitea, Forgejo and GitHub. Read CONTRIBUTING.md first.
 
 ## Layout
 
-- `src/remote.rs` binds to a checkout's git remote.
+- `src/remote.rs` binds to a repository: a checkout's git remote, or a URL without a checkout (`RepoSource`).
 - `src/auth.rs` finds credentials: env, keyring, git credential helper.
-- `src/forge/` has the drivers: `gitea.rs` (Gitea and Forgejo), `github.rs`, and the `Forge` trait in `mod.rs`.
+- `src/forge/` has the drivers: `gitea.rs` (Gitea and Forgejo), `github.rs`, `gitlab.rs`, and the `Forge` trait in `mod.rs`.
 - `src/forge/gitea/ci.rs` reads CI runs, jobs, logs, runners and pull requests from Gitea and Forgejo, whose Actions APIs differ.
 - `src/ci.rs` holds the CI model and verdict rules; `src/logs.rs`, `src/runners.rs` and `src/pulls.rs` the rest of the model.
 - `src/forge/gitea/write.rs` holds the writes: pull requests, cancel, rerun, dispatch.
@@ -34,4 +35,5 @@ repository settings on Gitea, Forgejo and GitHub. Read CONTRIBUTING.md first.
 - stdout is the MCP channel. Log only through `tracing`, which writes to stderr.
 - Version thresholds in `src/capability.rs` must be checked against the forge's swagger spec; the contract tests do this for the matrix in `scripts/contract/forges.txt`.
 - CI verdicts must stay correct for every scenario in `tests/fixtures/forgejo15`. Each is a real API state that once produced a confident wrong answer.
+- Match on `ForgeKind` exhaustively, never with `_` or `!=`: a new kind must fail to compile rather than behave as Gitea.
 - Every write is gated on a capability, refused in read-only mode, and covered by `tests/contract_writes.rs` on each forge version in the matrix. Never retry a write once its request was sent.

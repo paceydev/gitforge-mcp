@@ -19,6 +19,7 @@ use crate::logs::{self, Cut};
 use crate::pulls::{
     self, MergeStyle, NewPullRequest, PrState, PullRequest, StateFilter, StatusChecks,
 };
+use crate::version::ForgeKind;
 
 /// A failure the agent should read: returned as a tool error, not a
 /// protocol error, so the message reaches it.
@@ -47,7 +48,8 @@ pub struct Target {
     pub sha: Option<String>,
     /// A branch on the forge: its latest commit is used.
     pub branch: Option<String>,
-    /// A run number, as in the forge's run URLs (on GitHub, the run id).
+    /// A run number, as in the forge's run URLs (on GitHub, the run
+    /// id; on GitLab, the pipeline id).
     /// Where the forge runs no CI of its own, the pipeline number on the CI
     /// system outside it (Woodpecker).
     pub run: Option<u64>,
@@ -104,6 +106,7 @@ async fn select(session: &Session, target: &Target) -> Result<Selected, ToolErro
             format!("commit {}", short(sha)),
         )
     } else {
+        needs_checkout(session, "there is no HEAD: give a sha, branch or run")?;
         let sha = local_git(session, &["rev-parse", "HEAD"])
             .await
             .ok_or_else(|| ToolError("the checkout has no commits".into()))?;
@@ -318,6 +321,10 @@ async fn full_sha(session: &Session, sha: &str) -> Result<String, ToolError> {
     if sha.len() == FULL_SHA_LEN && sha.chars().all(|c| c.is_ascii_hexdigit()) {
         return Ok(sha.to_ascii_lowercase());
     }
+    needs_checkout(
+        session,
+        "an abbreviated sha can't be expanded: give the full 40-character sha",
+    )?;
     local_git(
         session,
         &[
@@ -335,10 +342,22 @@ async fn full_sha(session: &Session, sha: &str) -> Result<String, ToolError> {
     })
 }
 
+/// Refuses a call that leaves something to the checkout when there is none.
+/// `so` says what that means for the call and what to give instead.
+fn needs_checkout(session: &Session, so: &str) -> Result<(), ToolError> {
+    match session.dir {
+        Some(_) => Ok(()),
+        None => Err(ToolError(format!(
+            "this server has no local checkout, so {so}"
+        ))),
+    }
+}
+
+/// Runs git in the checkout. `None` if git failed or there is no checkout.
 async fn local_git(session: &Session, args: &[&str]) -> Option<String> {
     let out = Command::new("git")
         .arg("-C")
-        .arg(&session.dir)
+        .arg(session.dir.as_ref()?)
         .args(args)
         .env("GIT_TERMINAL_PROMPT", "0")
         .stdin(std::process::Stdio::null())
@@ -629,9 +648,9 @@ impl JobsShown {
         let omitted = match self {
             JobsShown::All => return None,
             JobsShown::None => ci::drop_jobs(runs, |_| false),
-            JobsShown::Attention => ci::drop_jobs(runs, |j| {
-                !matches!(j.state, ci::State::Success | ci::State::Skipped)
-            }),
+            JobsShown::Attention => {
+                ci::drop_jobs(runs, |j| j.state.is_failed() || j.is_unfinished())
+            }
         };
         (!omitted.is_empty()).then(|| format!("{omitted}: pass jobs=\"all\" to list them"))
     }
@@ -1089,14 +1108,20 @@ async fn create_pr(session: &Session, params: &PullRequestParams) -> ToolResult 
         .ok_or_else(|| ToolError("`create` needs a `title`".into()))?;
     let head = match &params.head {
         Some(h) => h.clone(),
-        None => local_git(session, &["rev-parse", "--abbrev-ref", "HEAD"])
-            .await
-            .filter(|b| b != "HEAD")
-            .ok_or_else(|| {
-                ToolError(
-                    "the checkout isn't on a branch; give `head`, the branch to propose".into(),
-                )
-            })?,
+        None => {
+            needs_checkout(
+                session,
+                "there is no current branch: give `head`, the branch to propose",
+            )?;
+            local_git(session, &["rev-parse", "--abbrev-ref", "HEAD"])
+                .await
+                .filter(|b| b != "HEAD")
+                .ok_or_else(|| {
+                    ToolError(
+                        "the checkout isn't on a branch; give `head`, the branch to propose".into(),
+                    )
+                })?
+        }
     };
     let base = params
         .base
@@ -1192,7 +1217,7 @@ async fn has_ci(session: &Session, base: &str) -> bool {
 /// Pull request `number`, asked for again while the forge hasn't settled
 /// whether it can merge: Gitea and Forgejo work it out in the background
 /// and report `false` until they have, so a pull request opened a moment
-/// ago looks conflicted, and GitHub reports `null` until it has.
+/// ago looks conflicted, and GitHub and GitLab don't say until they have.
 async fn settled_pr(session: &Session, number: u64) -> Result<PullRequest, ToolError> {
     let mut pr = get_pr(session, number).await?;
     for _ in 0..MERGE_RECHECKS {
@@ -1309,6 +1334,23 @@ async fn merge_now(
     merged_reply(session, params, pr, after, &mut notes).await
 }
 
+/// The head of a branch that was to go with a merge, or `None` once it has.
+/// GitLab deletes it in the background, a moment after.
+async fn branch_after_merge(session: &Session, branch: &str) -> Result<Option<String>, ApiError> {
+    let mut looks = match session.forge.server().kind {
+        ForgeKind::Gitlab => MERGE_RECHECKS,
+        ForgeKind::Gitea | ForgeKind::Forgejo | ForgeKind::Github => 0,
+    };
+    loop {
+        let head = session.forge.branch_head(&session.repo, branch).await?;
+        if head.is_none() || looks == 0 {
+            return Ok(head);
+        }
+        looks -= 1;
+        tokio::time::sleep(MERGE_RECHECK_PAUSE).await;
+    }
+}
+
 /// The reply for a pull request that has merged, or was meant to: the
 /// merge commit, and whether the branch went.
 async fn merged_reply(
@@ -1321,7 +1363,7 @@ async fn merged_reply(
     // The forge deletes the branch as part of the merge, and says nothing
     // about it: look.
     let branch_deleted = if params.delete_branch && after.state == PrState::Merged {
-        match session.forge.branch_head(&session.repo, &after.head).await {
+        match branch_after_merge(session, &after.head).await {
             Ok(None) => true,
             Ok(Some(_)) => {
                 notes.push(format!(
@@ -1408,12 +1450,20 @@ async fn merge_when_ready(session: &Session, params: &PullRequestParams) -> Tool
         reply["scheduled"] = json!(false);
         return Ok(reply);
     }
-    let mut notes = vec![
+    let when = if session.forge.server().kind.push_cancels_auto_merge() {
+        format!(
+            "the forge merges #{number} once its pipeline passes. If more commits are pushed first, it won't: \
+schedule it again then. cancel_auto_merge stops it"
+        )
+    } else {
         format!(
             "the forge merges #{number} once the checks {base} requires pass. If more commits are pushed first, it \
 merges those once their checks pass: cancel_auto_merge stops it",
             base = pr.base
-        ),
+        )
+    };
+    let mut notes = vec![
+        when,
         format!(
             "ci_wait sha={} follows the checks; get number={number} shows whether it has merged",
             pr.head_sha
@@ -1473,7 +1523,8 @@ pub enum ControlAction {
     Rerun,
     /// Run only a finished run's failed and cancelled jobs again.
     RerunFailed,
-    /// Start a workflow that has a `workflow_dispatch` trigger.
+    /// Start a workflow that has a `workflow_dispatch` trigger, or on GitLab
+    /// a pipeline.
     Dispatch,
 }
 
@@ -1497,7 +1548,8 @@ pub struct CiControlParams {
     /// branch with exactly one run (default: the checkout's HEAD).
     #[serde(flatten)]
     pub target: Target,
-    /// For `dispatch`: the workflow's file name, e.g. `deploy.yml`. On
+    /// For `dispatch`: the workflow's file name, e.g. `deploy.yml`. Not
+    /// needed on GitLab, where a pipeline runs all of `.gitlab-ci.yml`. On
     /// Jenkins, the job, as folder/job (default: the one this repository's
     /// statuses link to).
     pub workflow: Option<String>,
@@ -1505,7 +1557,8 @@ pub struct CiControlParams {
     /// repository's default branch.
     #[serde(rename = "ref")]
     pub git_ref: Option<String>,
-    /// For `dispatch`: the workflow's inputs. On Woodpecker, variables for
+    /// For `dispatch`: the workflow's inputs. On GitLab before 18.1, CI/CD
+    /// variables; on Woodpecker, variables for
     /// the manual pipeline; on Jenkins, the job's build parameters.
     pub inputs: Option<serde_json::Map<String, Value>>,
     /// For `dispatch` where CI runs both on the forge and outside it: `forge`
@@ -1584,6 +1637,7 @@ async fn dispatch(session: &Session, params: &CiControlParams) -> ToolResult {
         .workflow
         .as_deref()
         .filter(|w| !w.trim().is_empty())
+        .or(session.forge.server().kind.only_workflow())
         .ok_or_else(|| ToolError("`dispatch` needs `workflow`, its file name".into()))?;
     let git_ref = params
         .git_ref

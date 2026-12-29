@@ -77,7 +77,7 @@ impl GiteaFamily {
             None => Err(ApiError::NotFound {
                 host: host.to_owned(),
                 path: format!(
-                    "{GITEA_VERSION} or {FORGEJO_VERSION}: it doesn't look like Gitea, Forgejo or GitHub; set `kind` for this host in the config file if it is one"
+                    "{GITEA_VERSION} or {FORGEJO_VERSION}: it doesn't look like Gitea or Forgejo; for GitHub Enterprise Server or a self-managed GitLab, set `kind` for this host in the config file"
                 ),
             }),
         }

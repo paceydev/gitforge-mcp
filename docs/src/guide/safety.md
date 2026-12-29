@@ -19,7 +19,7 @@ call is the easy one, and so that a refusal always says why.
 | Accidental deletion of an Actions secret or variable | `actions_config` refuses deletion unless `confirm_delete=true`; deletion is irreversible and has no undo. |
 | Merging commits nobody reviewed | `merge` and `merge_when_ready` take `expected_head_sha` and refuse if the branch has moved. The forge checks it too. |
 | Merging before CI passed | `merge` refuses unless CI on the head commit is `success`. `nothing_ran` (every job skipped) doesn't count. Turning this off takes `require_ci: false`. |
-| Scheduling a merge that wouldn't wait | `merge_when_ready` checks the base branch’s required status checks when scheduling and refuses to schedule if there are none. |
+| Scheduling a merge that wouldn't wait | `merge_when_ready` checks the base branch’s required status checks when scheduling and refuses to schedule if there are none. GitLab always waits for the pipeline. |
 | A write sent twice | Writes are never retried once their request has gone. A timeout is reported, not repeated. |
 | A Jenkins parameter dropped without a word | `dispatch` refuses a parameter the job doesn't define, before sending anything. `rerun` refuses a build with a password or file parameter it can't repeat. |
 | A token in a log, an error or a reply | Credentials live in a type that won't print itself, and the tests check tool output for them. |
@@ -44,6 +44,7 @@ the actions offered writes, and `destructiveHint` when one does.
 
 Every write is gated on a capability, refused in read-only mode, and
 covered by contract tests against each forge version in the test matrix.
+GitLab isn't in that matrix: its writes are tested against mock responses.
 
 | Write | Needs |
 |---|---|
@@ -79,7 +80,8 @@ request in the same way. It can merge immediately if CI on the head has
 already passed or the repository has never run CI. Once it schedules a
 merge, the forge merges
 whatever the head is when the checks pass, so commits pushed in the
-meantime are merged too, once their checks pass. On GitHub it refuses
+meantime are merged too, once their checks pass. GitLab cancels the
+schedule instead. On GitHub it refuses
 `delete_branch` unless the repository deletes head branches itself,
 because GitHub can't do it afterwards.
 

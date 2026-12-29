@@ -1,6 +1,6 @@
 # gitforge-mcp
 
-An MCP server that lets coding agents work with CI, pull requests, Actions configuration and repository settings on Gitea, Forgejo and GitHub, offering only the tools that will work there.
+An MCP server that lets coding agents work with CI, pull requests, Actions configuration and repository settings on Gitea, Forgejo, GitHub and GitLab, offering only the tools that will work there.
 
 <div class="hero-actions">
 <a class="hero-button primary" href="guide/getting-started.html">Get started</a>
@@ -14,7 +14,7 @@ points at and what that forge's version supports, and offers **only the
 tools that will work there**. Claude Code, Codex and any other MCP client
 can use it.
 
-> **Release 0.2.5** is available through Homebrew and as native downloads for macOS, Linux and Windows on x64 and ARM64. See [Getting started](guide/getting-started.md) for installation and verification.
+> **Release 0.2.6** adds GitLab pipelines, merge requests and project settings. See [Getting started](guide/getting-started.md) for installation and verification.
 
 ## What it does
 

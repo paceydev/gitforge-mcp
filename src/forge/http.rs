@@ -165,7 +165,7 @@ impl Http {
             // GitHub stopped accepting passwords in 2021, so what a git
             // credential helper (`gh auth git-credential`, a credential
             // manager) holds for it is a token, and its GraphQL API takes
-            // tokens only as Bearer.
+            // tokens only as Bearer. GitLab's API never took passwords.
             Some(Credential::Basic { password, .. }) if self.scheme == TokenScheme::Bearer => req
                 .header(
                     header::AUTHORIZATION,
@@ -218,6 +218,7 @@ impl Http {
             let header = resp
                 .headers()
                 .get("x-total-count")
+                .or_else(|| resp.headers().get("x-total"))
                 .and_then(|v| v.to_str().ok()?.parse::<u64>().ok());
             let body = resp.json::<B>().await.map_err(|e| ApiError::Decode {
                 host: self.host.clone(),
@@ -692,7 +693,7 @@ impl Http {
 /// what each entry of `errors` adds ("Validation Failed: A pull request
 /// already exists for acme:feature").
 fn refusal_message(body: &serde_json::Value) -> Option<String> {
-    let message = body["message"].as_str()?;
+    let message = stated_reason(body)?;
     let details: Vec<String> = body["errors"]
         .as_array()
         .map(|errors| {
@@ -713,11 +714,46 @@ fn refusal_message(body: &serde_json::Value) -> Option<String> {
         })
         .unwrap_or_default();
     let text = if details.is_empty() {
-        message.to_owned()
+        message
     } else {
         format!("{message}: {}", details.join("; "))
     };
     Some(text.chars().take(MAX_MESSAGE_CHARS).collect())
+}
+
+/// The reason itself. GitLab's `message` can be a list, or lists by field
+/// (`{"base": ["..."]}`), and a token without the scope a call needs gets
+/// `error` and `error_description` instead.
+fn stated_reason(body: &serde_json::Value) -> Option<String> {
+    use serde_json::Value;
+    fn words(v: &Value) -> Option<String> {
+        match v {
+            Value::String(s) => Some(s.clone()),
+            Value::Array(items) => {
+                let said: Vec<String> = items.iter().filter_map(words).collect();
+                (!said.is_empty()).then(|| said.join("; "))
+            }
+            Value::Object(fields) => {
+                let said: Vec<String> = fields
+                    .iter()
+                    .filter_map(|(field, v)| Some(format!("{field}: {}", words(v)?)))
+                    .collect();
+                (!said.is_empty()).then(|| said.join("; "))
+            }
+            Value::Null | Value::Bool(_) | Value::Number(_) => None,
+        }
+    }
+    words(&body["message"]).or_else(|| {
+        let error = words(&body["error"])?;
+        let scope = body["scope"]
+            .as_str()
+            .map(|s| format!(" (needs one of the scopes: {s})"))
+            .unwrap_or_default();
+        Some(match words(&body["error_description"]) {
+            Some(more) => format!("{error}: {more}{scope}"),
+            None => format!("{error}{scope}"),
+        })
+    })
 }
 
 /// When a rate limit lifts, from GitHub's headers: `retry-after` (seconds)
@@ -728,7 +764,7 @@ fn rate_limit(headers: &header::HeaderMap, now_unix: i64) -> Option<String> {
     let value = |name: &str| headers.get(name).and_then(|v| v.to_str().ok());
     if let Some(seconds) = value("retry-after").and_then(|v| v.trim().parse::<i64>().ok()) {
         return Some(format!(
-            "a secondary rate limit: wait {seconds} seconds before asking again"
+            "too many requests: wait {seconds} seconds before asking again"
         ));
     }
     if value("x-ratelimit-remaining") != Some("0") {
@@ -867,6 +903,24 @@ mod tests {
             "Not allowed"
         );
         assert!(refusal_message(&serde_json::json!({})).is_none());
+        // GitLab's shapes.
+        for (body, said) in [
+            (
+                serde_json::json!({"message": ["Already exists: !7"]}),
+                "Already exists: !7",
+            ),
+            (
+                serde_json::json!({"message": {"title": ["is too long"]}}),
+                "title: is too long",
+            ),
+            (
+                serde_json::json!({"error": "insufficient_scope",
+                    "error_description": "The request requires higher privileges", "scope": "api"}),
+                "insufficient_scope: The request requires higher privileges (needs one of the scopes: api)",
+            ),
+        ] {
+            assert_eq!(refusal_message(&body).unwrap(), said);
+        }
     }
 
     #[test]

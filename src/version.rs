@@ -10,6 +10,54 @@ pub enum ForgeKind {
     Gitea,
     Forgejo,
     Github,
+    Gitlab,
+}
+
+/// How a forge lays out the paths of its repositories.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RepoPaths {
+    /// Exactly `<owner>/<repo>`.
+    OwnerRepo,
+    /// Groups inside groups, as deep as people like: `<group>/<sub>/<repo>`.
+    Nested,
+}
+
+impl ForgeKind {
+    /// The forge at `host`, for the public ones known by name.
+    pub fn of_host(host: &str) -> Option<ForgeKind> {
+        [
+            ("github.com", ForgeKind::Github),
+            (GITLAB_COM, ForgeKind::Gitlab),
+        ]
+        .into_iter()
+        .find(|(name, _)| host.eq_ignore_ascii_case(name))
+        .map(|(_, kind)| kind)
+    }
+
+    pub fn repo_paths(self) -> RepoPaths {
+        match self {
+            ForgeKind::Gitea | ForgeKind::Forgejo | ForgeKind::Github => RepoPaths::OwnerRepo,
+            ForgeKind::Gitlab => RepoPaths::Nested,
+        }
+    }
+
+    /// The one workflow a repository can have, where CI isn't split into
+    /// several.
+    pub fn only_workflow(self) -> Option<&'static str> {
+        match self {
+            ForgeKind::Gitea | ForgeKind::Forgejo | ForgeKind::Github => None,
+            ForgeKind::Gitlab => Some(GITLAB_CI),
+        }
+    }
+
+    /// Whether pushing to a pull request cancels a merge scheduled for it.
+    /// Where it doesn't, the forge merges what was pushed.
+    pub fn push_cancels_auto_merge(self) -> bool {
+        match self {
+            ForgeKind::Gitea | ForgeKind::Forgejo | ForgeKind::Github => false,
+            ForgeKind::Gitlab => true,
+        }
+    }
 }
 
 impl fmt::Display for ForgeKind {
@@ -18,6 +66,7 @@ impl fmt::Display for ForgeKind {
             ForgeKind::Gitea => "Gitea",
             ForgeKind::Forgejo => "Forgejo",
             ForgeKind::Github => "GitHub",
+            ForgeKind::Gitlab => "GitLab",
         })
     }
 }
@@ -57,6 +106,21 @@ pub const FORGEJO_17: Version = Version::new(17, 0, 0);
 pub const GHES_3_14: Version = Version::new(3, 14, 0);
 /// Workflow dispatch can return the run it started (`return_run_details`).
 pub const GHES_3_21: Version = Version::new(3, 21, 0);
+
+/// GitLab's own public server.
+pub const GITLAB_COM: &str = "gitlab.com";
+/// The file that configures every pipeline of a project, unless the project
+/// names another.
+pub const GITLAB_CI: &str = ".gitlab-ci.yml";
+/// The oldest GitLab whose API documentation has every endpoint the GitLab
+/// driver needs (checked in that release's doc/api).
+pub const GITLAB_17: Version = Version::new(17, 0, 0);
+/// A webhook's deliveries can be listed.
+pub const GITLAB_17_3: Version = Version::new(17, 3, 0);
+/// A pipeline can be started with inputs; before, only variables.
+pub const GITLAB_18_1: Version = Version::new(18, 1, 0);
+/// A pipeline's trigger jobs are at `trigger_jobs`; before, `bridges`.
+pub const GITLAB_19_2: Version = Version::new(19, 2, 0);
 
 /// A server version, compared numerically.
 ///

@@ -1,8 +1,10 @@
 # gitforge-mcp
 
-An MCP server that lets coding agents check CI, investigate failures, work with pull requests, manage repository settings and configure Actions secrets and variables on **GitHub**, **Gitea** and **Forgejo**. It also connects to **Woodpecker** and **Jenkins** for CI running outside the forge.
+An MCP server that lets coding agents check CI, investigate failures, work with pull requests, manage repository settings and configure Actions secrets and variables on **GitHub**, **Gitea**, **Forgejo** and **GitLab** (without secrets and variables there). It also connects to **Woodpecker** and **Jenkins** for CI running outside the forge.
 
 It works with the Git checkout you open in your agent, detects the forge and its version, and offers tools according to the capabilities and permissions it finds. One executable works with Claude Code, Codex and other MCP clients.
+
+MCP Registry identifier: `mcp-name: io.github.paceydev/gitforge-mcp`
 
 ## Installation
 
@@ -23,12 +25,12 @@ Download a binary for macOS, Linux or Windows from the [latest release](https://
 | Linux | Use the installer below, or extract a release archive. The binaries require glibc 2.35 or later. |
 
 ```sh
-curl --proto '=https' --tlsv1.2 -fsSL https://raw.githubusercontent.com/paceydev/gitforge-mcp/v0.2.5/install.sh | GITFORGE_VERSION=0.2.5 sh
+curl --proto '=https' --tlsv1.2 -fsSL https://raw.githubusercontent.com/paceydev/gitforge-mcp/v0.2.6/install.sh | GITFORGE_VERSION=0.2.6 sh
 ```
 
 The Linux installer verifies the archive checksum and installs into `~/.local/bin`. See [installation and verification](docs/src/guide/getting-started.md) for checksums, attestations and platform security prompts.
 
-To build 0.2.5 with Python 3.9+ and rustup, run this from the [release source](https://github.com/paceydev/gitforge-mcp/tree/v0.2.5):
+To build 0.2.6 with Python 3.9+ and rustup, run this from the [release source](https://github.com/paceydev/gitforge-mcp/tree/v0.2.6):
 
 ```sh
 rustup toolchain install 1.100.1 --profile minimal
@@ -36,10 +38,10 @@ python3 scripts/release/notices.py
 cargo +1.100.1 install --locked --path .
 ```
 
-The [crates.io package](https://crates.io/crates/gitforge-mcp) is still at 0.2.1 (Rust 1.89+). It includes guided setup but lacks Actions configuration and the latest CI pagination and dependency fixes. To install that older version:
+To install the latest [crates.io package](https://crates.io/crates/gitforge-mcp) with Rust 1.100 or later:
 
 ```sh
-cargo install gitforge-mcp --locked --version 0.2.1
+cargo install gitforge-mcp --locked
 ```
 
 Check the installation:

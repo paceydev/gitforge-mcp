@@ -13,7 +13,7 @@ use serde::Serialize;
 use crate::site::{Permissions, RepoInfo, ServerInfo};
 use crate::version::{
     CiKind, FORGEJO_9, FORGEJO_11, FORGEJO_12, FORGEJO_15, FORGEJO_16, FORGEJO_17, ForgeKind,
-    GHES_3_14, GITEA_1_24, GITEA_1_25, GITEA_1_26, GITEA_28, Version,
+    GHES_3_14, GITEA_1_24, GITEA_1_25, GITEA_1_26, GITEA_28, GITLAB_17, GITLAB_17_3, Version,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize)]
@@ -98,13 +98,12 @@ impl Feature {
 
 /// Since which server version a forge supports a feature.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Support {
+pub(crate) enum Support {
     Always,
     Since(Version),
     Never,
     /// The forge has the API, but gitforge-mcp's driver for it doesn't use
     /// it yet, so nothing that needs it is offered.
-    #[allow(dead_code)] // every forge feature is implemented today; kept for the next one
     NotYetImplemented,
 }
 
@@ -116,48 +115,100 @@ enum Access {
     Admin,
 }
 
+/// What each forge supports.
+///
+/// Exhaustive on purpose, by kind and then by feature, with no wildcards: a
+/// new forge kind or a new feature doesn't compile until it has an answer
+/// here, where a wildcard would hand it another forge's. A driver being
+/// built starts with every feature `NotYetImplemented`, which offers
+/// nothing, and turns them on one by one.
 fn support(feature: Feature, kind: ForgeKind) -> Support {
+    match kind {
+        ForgeKind::Github => github_support(feature),
+        ForgeKind::Gitea => gitea_support(feature),
+        ForgeKind::Forgejo => forgejo_support(feature),
+        ForgeKind::Gitlab => gitlab_support(feature),
+    }
+}
+
+fn github_support(feature: Feature) -> Support {
     use Feature::*;
-    use ForgeKind::*;
-    match (feature, kind) {
-        (ActionsConfigRead | ActionsConfigWrite, _) => Support::Always,
-        (_, Github) => match feature {
-            // Logs are served by a redirect to storage that GitHub doesn't
-            // promise will honour a range; a tail is cut after it arrives.
-            CiLogTail => Support::Never,
-            // Every endpoint the driver uses, repository settings, classic
-            // branch protection, webhooks and their deliveries included, is
-            // in GHES 3.14's API description; github.com is always current.
-            _ => Support::Since(GHES_3_14),
-        },
-        // The repository, branch_protections and hooks endpoints, with
-        // every field the driver uses, are in every spec checked.
-        (PullRequestRead | PullRequestWrite | RepoSettingsRead | RepoSettings, _) => {
+    match feature {
+        // Logs are served by a redirect to storage that GitHub doesn't
+        // promise will honour a range; a tail is cut after it arrives.
+        CiLogTail => Support::Never,
+        // Every endpoint the driver uses, repository settings, classic
+        // branch protection, webhooks and their deliveries included, is
+        // in GHES 3.14's API description; github.com is always current.
+        CiRuns | CiJobs | CiLogs | CiCancel | CiRerun | CiRerunFailed | CiDispatch | CiRunners
+        | CiQueue | CiJobTimings | CiStatuses | PullRequestRead | PullRequestWrite
+        | PullRequestAutoMerge | RepoSettingsRead | RepoSettings | WebhookDeliveries => {
+            Support::Since(GHES_3_14)
+        }
+        ActionsConfigRead | ActionsConfigWrite => Support::Always,
+    }
+}
+
+fn gitea_support(feature: Feature) -> Support {
+    use Feature::*;
+    match feature {
+        CiRuns | CiJobs | CiJobTimings | CiQueue => Support::Since(GITEA_1_25),
+        // Job logs exist from 1.24, but finding a job id needs 1.25's job list.
+        CiLogs => Support::Since(GITEA_1_25),
+        CiLogTail => Support::Never,
+        CiCancel => Support::Since(GITEA_28),
+        CiRerun | CiRerunFailed => Support::Since(GITEA_1_26),
+        CiDispatch | CiRunners => Support::Since(GITEA_1_24),
+        // The commit statuses API predates every version supported. The
+        // repository, branch_protections and hooks endpoints, with every
+        // field the driver uses, are in every spec checked, and so is
+        // `merge_when_checks_succeed` on the merge endpoint, with DELETE on
+        // it to cancel (1.22 on).
+        CiStatuses | PullRequestRead | PullRequestWrite | PullRequestAutoMerge
+        | RepoSettingsRead | RepoSettings | ActionsConfigRead | ActionsConfigWrite => {
             Support::Always
         }
-        // The commit statuses API predates every version supported.
-        (CiStatuses, _) => Support::Always,
-        // `merge_when_checks_succeed` on the merge endpoint, and DELETE on it
-        // to cancel, are in every spec checked (Gitea 1.22, Forgejo 9 on).
-        (PullRequestAutoMerge, _) => Support::Always,
         // Gitea keeps deliveries but its API doesn't list them (main has
-        // it, unreleased); Forgejo has no endpoint.
-        (WebhookDeliveries, _) => Support::Never,
+        // it, unreleased).
+        WebhookDeliveries => Support::Never,
+    }
+}
 
-        (CiRuns | CiJobs | CiJobTimings | CiQueue, Gitea) => Support::Since(GITEA_1_25),
-        // Job logs exist from 1.24, but finding a job id needs 1.25's job list.
-        (CiLogs, Gitea) => Support::Since(GITEA_1_25),
-        (CiLogTail, Gitea) => Support::Never,
-        (CiCancel, Gitea) => Support::Since(GITEA_28),
-        (CiRerun | CiRerunFailed, Gitea) => Support::Since(GITEA_1_26),
-        (CiDispatch | CiRunners, Gitea) => Support::Since(GITEA_1_24),
+fn forgejo_support(feature: Feature) -> Support {
+    use Feature::*;
+    match feature {
+        CiRuns => Support::Since(FORGEJO_12),
+        CiJobs | CiLogs | CiLogTail | CiCancel => Support::Since(FORGEJO_16),
+        CiRerun | CiRerunFailed => Support::Since(FORGEJO_17),
+        CiDispatch | CiJobTimings => Support::Since(FORGEJO_9),
+        CiRunners => Support::Since(FORGEJO_15),
+        CiQueue => Support::Since(FORGEJO_11),
+        // In every spec checked, as on Gitea (`merge_when_checks_succeed`
+        // from Forgejo 9 on).
+        CiStatuses | PullRequestRead | PullRequestWrite | PullRequestAutoMerge
+        | RepoSettingsRead | RepoSettings | ActionsConfigRead | ActionsConfigWrite => {
+            Support::Always
+        }
+        // Forgejo has no endpoint for them.
+        WebhookDeliveries => Support::Never,
+    }
+}
 
-        (CiRuns, Forgejo) => Support::Since(FORGEJO_12),
-        (CiJobs | CiLogs | CiLogTail | CiCancel, Forgejo) => Support::Since(FORGEJO_16),
-        (CiRerun | CiRerunFailed, Forgejo) => Support::Since(FORGEJO_17),
-        (CiDispatch | CiJobTimings, Forgejo) => Support::Since(FORGEJO_9),
-        (CiRunners, Forgejo) => Support::Since(FORGEJO_15),
-        (CiQueue, Forgejo) => Support::Since(FORGEJO_11),
+fn gitlab_support(feature: Feature) -> Support {
+    use Feature::*;
+    match feature {
+        CiRuns | CiJobs | CiLogs | CiJobTimings | CiQueue | CiRunners | CiCancel
+        | CiRerunFailed | CiDispatch | PullRequestRead | PullRequestWrite
+        | PullRequestAutoMerge | RepoSettingsRead | RepoSettings => Support::Since(GITLAB_17),
+        WebhookDeliveries => Support::Since(GITLAB_17_3),
+        // A retry runs only what failed or was cancelled.
+        CiRerun => Support::Never,
+        // The trace endpoint documents no range.
+        CiLogTail => Support::Never,
+        // Statuses posted from outside already count in the pipeline they
+        // are posted to; the driver doesn't list them.
+        CiStatuses => Support::NotYetImplemented,
+        ActionsConfigRead | ActionsConfigWrite => Support::NotYetImplemented,
     }
 }
 
@@ -222,10 +273,19 @@ pub struct Capabilities(pub Vec<Availability>);
 
 impl Capabilities {
     pub fn evaluate(server: &ServerInfo, repo: &RepoInfo) -> Self {
+        Self::evaluate_with(|f| support(f, server.kind), server, repo)
+    }
+
+    /// The same, from what `support` says the forge has.
+    pub(crate) fn evaluate_with(
+        support: impl Fn(Feature) -> Support,
+        server: &ServerInfo,
+        repo: &RepoInfo,
+    ) -> Self {
         Self(
             Feature::ALL
                 .iter()
-                .map(|&f| evaluate_one(f, server, repo))
+                .map(|&f| evaluate_one(f, support(f), server, repo))
                 .collect(),
         )
     }
@@ -275,7 +335,12 @@ impl Capabilities {
     }
 }
 
-fn evaluate_one(feature: Feature, server: &ServerInfo, repo: &RepoInfo) -> Availability {
+fn evaluate_one(
+    feature: Feature,
+    support: Support,
+    server: &ServerInfo,
+    repo: &RepoInfo,
+) -> Availability {
     let unavailable = |reason: String| Availability {
         feature,
         available: false,
@@ -284,7 +349,7 @@ fn evaluate_one(feature: Feature, server: &ServerInfo, repo: &RepoInfo) -> Avail
         provider: None,
     };
     let mut note = None;
-    match support(feature, server.kind) {
+    match support {
         Support::Never => {
             return unavailable(format!("{} has no API for this", server.kind));
         }
@@ -295,8 +360,7 @@ fn evaluate_one(feature: Feature, server: &ServerInfo, repo: &RepoInfo) -> Avail
             ));
         }
         Support::Since(min) => match server.version {
-            // github.com has no version: it is always the newest.
-            None if is_github_com(server) => {}
+            None if is_always_newest(server) => {}
             Some(version) if version < min => {
                 return unavailable(format!(
                     "needs {} {} or later; this server runs {}",
@@ -321,7 +385,12 @@ fn evaluate_one(feature: Feature, server: &ServerInfo, repo: &RepoInfo) -> Avail
         );
     }
     if needs_actions(feature) && repo.actions_enabled == Some(false) {
-        return unavailable("Actions is disabled for this repository".into());
+        return unavailable(match server.kind {
+            ForgeKind::Gitea | ForgeKind::Forgejo | ForgeKind::Github => {
+                "Actions is disabled for this repository".into()
+            }
+            ForgeKind::Gitlab => "CI/CD is turned off for this project".into(),
+        });
     }
     if repo.archived && writes(feature) {
         return unavailable("the repository is archived".into());
@@ -514,10 +583,13 @@ fn ci_reason(
     }
 }
 
-/// github.com reports no version; GitHub Enterprise Server always does, or
-/// says "unknown".
-fn is_github_com(server: &ServerInfo) -> bool {
-    server.kind == ForgeKind::Github && server.version_raw.is_none()
+/// github.com and gitlab.com report no version: they are always the newest.
+/// A server someone runs themselves reports one, or says "unknown".
+fn is_always_newest(server: &ServerInfo) -> bool {
+    match server.kind {
+        ForgeKind::Github | ForgeKind::Gitlab => server.version_raw.is_none(),
+        ForgeKind::Gitea | ForgeKind::Forgejo => false,
+    }
 }
 
 /// Gitea's thresholds before v28 read as 1.x; print them that way.
