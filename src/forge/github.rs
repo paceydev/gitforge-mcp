@@ -185,6 +185,10 @@ impl Forge for Github {
         self.ci_run_by_id(repo, number).await
     }
 
+    async fn run_by_id(&self, _repo: &RepoRef, _id: u64) -> Result<Option<Run>, ApiError> {
+        Ok(None)
+    }
+
     async fn recent_runs(
         &self,
         repo: &RepoRef,

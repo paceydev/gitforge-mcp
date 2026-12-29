@@ -238,8 +238,10 @@ impl std::fmt::Display for RunsOf<'_> {
 pub struct Run {
     /// The internal id that run endpoints take.
     pub id: u64,
-    /// The number people see in the web UI and in URLs. On GitHub that's
-    /// the id: its `run_number` counts per workflow, so it repeats.
+    /// The number people see in the web UI, counted per repository. Not
+    /// always the one in the run's URL: from Gitea 1.26 that is the id. On
+    /// GitHub this is the id too: its `run_number` counts per workflow, so
+    /// it repeats.
     pub number: u64,
     /// GitHub: which attempt this is, when the run has been rerun. The jobs
     /// are each job's latest attempt.

@@ -8,7 +8,7 @@ The CI verdict for a commit, with every run and job behind it, where CI has got 
 |---|---|
 | `sha` | A commit sha, full or abbreviated. Default: the checkout's `HEAD`. |
 | `branch` | A branch on the forge: its latest commit. |
-| `run` | A run number, as in the forge's run URLs (on GitHub, the run id; on GitLab, the pipeline id). |
+| `run` | A run's `number` (on GitHub, the run id; on GitLab, the pipeline id), or its whole web address. See [Run numbers and addresses](index.md#run-numbers-and-addresses). |
 | `jobs` | Which jobs to list: `attention` (default: failed, cancelled and unfinished ones), `all`, or `none`. |
 
 ## How jobs are counted

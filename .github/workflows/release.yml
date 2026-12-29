@@ -1,6 +1,12 @@
 name: Release
 
 on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing release tag with identical source
+        required: true
+        type: string
   push:
     tags: ['v*']
 
@@ -8,7 +14,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: release-${{ github.ref }}
+  group: release-${{ inputs.tag || github.ref_name }}
   cancel-in-progress: false
 
 jobs:
@@ -30,9 +36,15 @@ jobs:
           persist-credentials: false
       - name: Verify release source
         env:
-          RELEASE_TAG: ${{ github.ref_name }}
+          RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
         run: |
           git merge-base --is-ancestor HEAD origin/main
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            test "$GITHUB_REF" = refs/heads/main
+            [[ "$RELEASE_TAG" =~ ^v[0-9]+[.][0-9]+[.][0-9]+$ ]]
+            git merge-base --is-ancestor "refs/tags/$RELEASE_TAG" HEAD
+            git diff --exit-code "refs/tags/$RELEASE_TAG" HEAD -- . ':!.github/workflows/release.yml'
+          fi
           python3 - <<'PY'
           import os, pathlib, re
           version = re.search(r'^version = "([^"]+)"', pathlib.Path('Cargo.toml').read_text(), re.M).group(1)
@@ -83,7 +95,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          RELEASE_TAG: ${{ github.ref_name }}
+          RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
           ATTESTATION: ${{ steps.provenance.outputs.bundle-path }}
         run: |
           cp "$ATTESTATION" dist/attestation.json
@@ -108,6 +120,8 @@ jobs:
 
   cargo:
     needs: publish
+    env:
+      RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
@@ -117,23 +131,48 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
+          ref: refs/tags/${{ env.RELEASE_TAG }}
       - run: rustup toolchain install 1.100.1 --profile minimal
       - name: Check package before authentication
         run: |
           python3 scripts/release/notices.py
           test -z "$(git status --porcelain)"
           cargo +1.100.1 package --locked --allow-dirty --no-verify
-          archive="target/package/gitforge-mcp-${GITHUB_REF_NAME#v}.crate"
+          archive="target/package/gitforge-mcp-${RELEASE_TAG#v}.crate"
           tar -xOf "$archive" --wildcards '*/THIRD-PARTY-NOTICES.txt' | cmp - THIRD-PARTY-NOTICES.txt
           tar -xOf "$archive" --wildcards '*/README.md' | grep -F "mcp-name: io.github.${GITHUB_REPOSITORY,,}"
-      - uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1
-        id: auth
-      - run: cargo +1.100.1 publish --locked --allow-dirty --no-verify
-        env:
-          CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
+      - name: Publish with a short-lived crates.io token
+        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
+        with:
+          script: |
+            const url = 'https://crates.io/api/v1/trusted_publishing/tokens'
+            const jwt = await core.getIDToken('crates.io')
+            const headers = {'User-Agent': 'gitforge-mcp release (' + process.env.GITHUB_REPOSITORY + ')'}
+            const response = await fetch(url, {
+              method: 'POST',
+              headers: {...headers, 'Content-Type': 'application/json'},
+              body: JSON.stringify({jwt})
+            })
+            if (!response.ok) throw new Error('Check crates.io Trusted Publishing for release.yml (HTTP ' + response.status + ')')
+            const {token} = await response.json()
+            if (!token) throw new Error('Missing crates.io token')
+            core.setSecret(token)
+            try {
+              await exec.exec('cargo', ['+1.100.1', 'publish', '--locked', '--allow-dirty', '--no-verify'], {
+                env: {...process.env, CARGO_REGISTRY_TOKEN: token}
+              })
+            } finally {
+              const revoke = await fetch(url, {
+                method: 'DELETE',
+                headers: {...headers, Authorization: 'Bearer ' + token}
+              })
+              if (!revoke.ok) core.warning('Token revocation failed (HTTP ' + revoke.status + ')')
+            }
 
   registry:
     needs: cargo
+    env:
+      RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -143,10 +182,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
+          ref: refs/tags/${{ env.RELEASE_TAG }}
       - name: Generate MCP metadata and wait for crates.io
         run: |
-          python3 scripts/release/registry.py > server.json
-          url="https://crates.io/api/v1/crates/gitforge-mcp/${GITHUB_REF_NAME#v}/readme"
+          GITHUB_REF_NAME="$RELEASE_TAG" python3 scripts/release/registry.py > server.json
+          url="https://crates.io/api/v1/crates/gitforge-mcp/${RELEASE_TAG#v}/readme"
           for attempt in {1..24}; do
             if curl -fsSL -A "gitforge-mcp ($GITHUB_SERVER_URL/$GITHUB_REPOSITORY)" -H 'Accept: text/html' "$url" |
               grep -F "mcp-name: io.github.${GITHUB_REPOSITORY,,}"; then

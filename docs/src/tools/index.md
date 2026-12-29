@@ -37,11 +37,30 @@ of:
 |---|---|
 | `sha` | A commit sha, full or abbreviated. |
 | `branch` | A branch on the forge: its latest commit, which may not be what you have checked out. |
-| `run` | A run number, as in the forge's run URLs. On GitHub, the run id; on GitLab, the pipeline id. Where the forge runs no CI of its own, a Woodpecker pipeline number. |
+| `run` | A run's `number`, or its whole web address (its `url`). On GitHub, the number is the run id; on GitLab, the pipeline id. Where the forge runs no CI of its own, a Woodpecker pipeline number. |
 
 If `HEAD` has no runs, the reply says why when the forge's copy of the
 branch is elsewhere: `HEAD` is behind it, ahead and not pushed, or
 diverged.
+
+### Run numbers and addresses
+
+From Gitea 1.26, a run's web address ends in an internal id, not its run
+number: run 1778 can be at `.../actions/runs/2127`. Copy the whole address
+rather than the number at its end. An address always names the run whose
+page it is, on every forge, and an address in another repository is
+refused.
+
+A number given as `run` is always a run number:
+
+- If it is only an internal id, the error names the run it belongs to.
+- If it is one run's number and another run's id, on a forge whose
+  addresses end in the id, `ci_status`, `ci_logs` and `ci_wait` take the
+  run with that number and say so in `notes`. `ci_control` does nothing
+  and gives both addresses, so that it can't cancel or rerun the wrong run.
+
+Gitea before 1.26 and Forgejo put the run number in the address. On GitHub
+and GitLab, the number and the id are the same.
 
 ## Choosing what to list
 

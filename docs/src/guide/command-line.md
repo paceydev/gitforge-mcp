@@ -125,8 +125,8 @@ background:
 gitforge-mcp wait --branch main
 ```
 
-Choose the commit with one of `--sha`, `--branch` or `--run` (default: the
-checkout's `HEAD`), and give up after `--timeout` seconds (default and
+Choose the commit with one of `--sha`, `--branch` or `--run` (a run number
+or its web address; default: the checkout's `HEAD`), and give up after `--timeout` seconds (default and
 maximum 1800). Add `--no-fail-fast` to keep waiting after a job fails, and
 `--jobs all` to list every job in the result. Each time CI moves on it
 prints a progress line to stderr, such as:

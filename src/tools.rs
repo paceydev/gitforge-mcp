@@ -19,6 +19,7 @@ use crate::logs::{self, Cut};
 use crate::pulls::{
     self, MergeStyle, NewPullRequest, PrState, PullRequest, StateFilter, StatusChecks,
 };
+use crate::run_ref::{self, Purpose, RunRef};
 use crate::version::ForgeKind;
 
 /// A failure the agent should read: returned as a tool error, not a
@@ -28,6 +29,12 @@ pub struct ToolError(pub String);
 
 impl From<ApiError> for ToolError {
     fn from(e: ApiError) -> Self {
+        ToolError(e.to_string())
+    }
+}
+
+impl From<run_ref::NotFound> for ToolError {
+    fn from(e: run_ref::NotFound) -> Self {
         ToolError(e.to_string())
     }
 }
@@ -48,11 +55,13 @@ pub struct Target {
     pub sha: Option<String>,
     /// A branch on the forge: its latest commit is used.
     pub branch: Option<String>,
-    /// A run number, as in the forge's run URLs (on GitHub, the run
-    /// id; on GitLab, the pipeline id).
+    /// A run's `number` (on GitHub, the run id; on GitLab, the pipeline id)
+    /// or its whole web address, the run's `url`. Don't take a number out of
+    /// an address: from Gitea 1.26 that is an internal id, often another
+    /// run's number. The address is never ambiguous.
     /// Where the forge runs no CI of its own, the pipeline number on the CI
     /// system outside it (Woodpecker).
-    pub run: Option<u64>,
+    pub run: Option<RunRef>,
 }
 
 struct Selected {
@@ -64,7 +73,11 @@ struct Selected {
     notes: Vec<String>,
 }
 
-async fn select(session: &Session, target: &Target) -> Result<Selected, ToolError> {
+async fn select(
+    session: &Session,
+    target: &Target,
+    purpose: Purpose,
+) -> Result<Selected, ToolError> {
     let given = [
         target.sha.is_some(),
         target.branch.is_some(),
@@ -77,16 +90,12 @@ async fn select(session: &Session, target: &Target) -> Result<Selected, ToolErro
         return Err(ToolError("give at most one of sha, branch and run".into()));
     }
     let mut notes = Vec::new();
-    if let Some(number) = target.run {
-        let run = run_by_number(session, number).await?.ok_or_else(|| {
-            ToolError(format!(
-                "no run number {number} in {}",
-                session.repo.full_name()
-            ))
-        })?;
+    if let Some(named) = &target.run {
+        let (run, note) = run_ref::find(session, named, purpose).await?;
+        notes.extend(note);
         return Ok(Selected {
             sha: Some(run.sha.clone()),
-            label: format!("run {number}"),
+            label: format!("run {}", run.number),
             runs: vec![run],
             notes,
         });
@@ -266,20 +275,6 @@ async fn runs_for(session: &Session, sha: &str) -> Result<Vec<Run>, ApiError> {
         runs.extend(external);
     }
     Ok(runs)
-}
-
-/// Run `number`: the forge's own, or, where the forge runs no CI of its
-/// own, the pipeline of that number on a CI system outside it.
-async fn run_by_number(session: &Session, number: u64) -> Result<Option<Run>, ApiError> {
-    if session.capabilities.available_on(Feature::CiRuns, None) || session.providers.is_empty() {
-        return session.forge.run_by_number(&session.repo, number).await;
-    }
-    for provider in &session.providers {
-        if let Some(run) = provider.run_by_number(number).await? {
-            return Ok(Some(run));
-        }
-    }
-    Ok(None)
 }
 
 /// The CI system outside the forge that `run` ran on and its number there,
@@ -667,7 +662,7 @@ pub struct CiStatusParams {
 }
 
 pub async fn ci_status(session: &Session, params: &CiStatusParams) -> ToolResult {
-    let selected = select(session, &params.target).await?;
+    let selected = select(session, &params.target, Purpose::Read).await?;
     let verdict = ci::verdict(&selected.runs);
     let mut notes = selected.notes;
     if verdict == Verdict::NothingRan {
@@ -746,7 +741,7 @@ pub async fn ci_logs(session: &Session, params: &CiLogsParams) -> ToolResult {
         grep: grep_pattern(params.grep.as_deref())?,
         timestamps: params.timestamps,
     };
-    let selected = select(session, &params.target).await?;
+    let selected = select(session, &params.target, Purpose::Read).await?;
     let needle = params.job.as_deref().map(str::to_lowercase);
     let readable = |run: &Run| available_for(session, run, Feature::CiLogs);
     let Picked {
@@ -1544,8 +1539,8 @@ pub struct CiControlParams {
     /// `cancel`, `rerun`, `rerun_failed` or `dispatch`. Only the actions this
     /// forge version and your access allow are listed.
     pub action: ControlAction,
-    /// For `cancel` and the reruns, which run: a run number, or a commit or
-    /// branch with exactly one run (default: the checkout's HEAD).
+    /// For `cancel` and the reruns, which run: a run number or address, or a
+    /// commit or branch with exactly one run (default: the checkout's HEAD).
     #[serde(flatten)]
     pub target: Target,
     /// For `dispatch`: the workflow's file name, e.g. `deploy.yml`. Not
@@ -1713,7 +1708,7 @@ async fn cancel(session: &Session, params: &CiControlParams) -> ToolResult {
         return Ok(control_reply(params.action, &run, &done, after, notes));
     }
     session.forge.cancel_run(&session.repo, &run).await?;
-    let after = run_by_number(session, run.number).await?;
+    let after = run_ref::again(session, &run).await?;
     let done = vec![format!("run {}", run.number)];
     Ok(control_reply(params.action, &run, &done, after, Vec::new()))
 }
@@ -1756,7 +1751,7 @@ async fn rerun(session: &Session, params: &CiControlParams, failed_only: bool) -
     let mut latest = None;
     for _ in 0..RERUN_CHECKS {
         tokio::time::sleep(RERUN_CHECK_PAUSE).await;
-        latest = run_by_number(session, run.number).await?;
+        latest = run_ref::again(session, &run).await?;
         let cancelled = latest.as_ref().is_some_and(|r| {
             r.jobs
                 .iter()
@@ -1802,7 +1797,7 @@ async fn pick_run(
     params: &CiControlParams,
     feature: Feature,
 ) -> Result<Run, ToolError> {
-    let mut selected = select(session, &params.target).await?;
+    let mut selected = select(session, &params.target, Purpose::Write).await?;
     let (controllable, other): (Vec<Run>, Vec<Run>) = selected
         .runs
         .drain(..)
@@ -1931,9 +1926,11 @@ pub async fn ci_wait(
         .clamp(1, MAX_WAIT);
     let fail_fast = params.fail_fast.unwrap_or(true);
     let started = std::time::Instant::now();
-    let first = select(session, &params.target).await?;
+    let first = select(session, &params.target, Purpose::Read).await?;
     let (label, sha) = (first.label.clone(), first.sha.clone());
     let mut runs = first.runs;
+    // Which run was asked for, when it was one: settled once, above.
+    let one_run = params.target.run.as_ref().and(runs.first().cloned());
     let mut polls = 1;
     let mut histories = Histories::new();
     let mut reported = std::collections::HashSet::new();
@@ -1988,8 +1985,8 @@ pub async fn ci_wait(
             _ = tokio::time::sleep(pause) => {}
             _ = cancelled.cancelled() => return Err(ToolError("the wait was cancelled".into())),
         }
-        runs = match (params.target.run, &sha) {
-            (Some(number), _) => run_by_number(session, number).await?.into_iter().collect(),
+        runs = match (&one_run, &sha) {
+            (Some(run), _) => run_ref::again(session, run).await?.into_iter().collect(),
             (None, Some(sha)) => runs_for(session, sha).await?,
             (None, None) => Vec::new(),
         };

@@ -147,13 +147,13 @@ const INSTRUCTIONS: &str = "gitforge-mcp works on the git repository this server
 on whichever forge its remote points at (Gitea, Forgejo, GitHub or GitLab). Only tools this forge, its \
 version and your access support are listed. Call forge_context to see which repository and \
 forge this is, who you are signed in as, and why any capability is unavailable. CI tools look at \
-the checkout's HEAD unless given a sha, branch or run number.";
+the checkout's HEAD unless given a sha, branch or run (its number or web address).";
 
 /// The same for a server given a repository's URL. It can't name a command
 /// to run in the background: that needs the checkout.
 const INSTRUCTIONS_WITHOUT_CHECKOUT: &str = "gitforge-mcp works on one repository on a forge \
 (Gitea, Forgejo, GitHub or GitLab), chosen when this server was started. It has no local checkout, so give \
-CI tools a sha (all 40 characters), branch or run number, and give pull_request's create a head \
+CI tools a sha (all 40 characters), branch or run (its number or web address), and give pull_request's create a head \
 branch. Only tools this forge, its version and your access support are listed. Call forge_context \
 to see which repository and forge this is, who you are signed in as, and why any capability is \
 unavailable.";
@@ -462,7 +462,7 @@ forge again (after it comes back up, or after a token change).",
         description = "The CI verdict for a commit: success, failure, failing (a job failed, others still running), \
 pending, nothing_ran (every job skipped, which is not a pass) or no_runs. Lists every run for the commit and every \
 job in it, including jobs still waiting for a runner. Defaults to the checkout's HEAD; or pass one of sha, branch \
-(its latest commit on the forge) or run (the run number in the run's URL).",
+(its latest commit on the forge) or run (its number or its web address).",
         annotations(read_only_hint = true, open_world_hint = true)
     )]
     async fn ci_status(

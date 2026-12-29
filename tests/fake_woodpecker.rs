@@ -269,6 +269,40 @@ async fn pipelines_steps_and_logs_come_from_woodpecker() {
 }
 
 #[tokio::test]
+async fn a_pipeline_is_named_by_its_address() {
+    let setup = woodpecker_repo(Caller::Admin, pipeline(42, "running", "running")).await;
+    setup
+        .get(
+            "/api/repos/12/pipelines/41",
+            pipeline(41, "failure", "failure"),
+        )
+        .await;
+    let client = setup.start(Caller::Admin, &[]).await;
+    // A pipeline's address, or the page of a workflow in it, names it too.
+    let by_address = common::call(
+        &client,
+        "ci_status",
+        args(json!({ "run": format!("{}/repos/12/pipeline/41/2", setup.wp.uri()) })),
+    )
+    .await;
+    assert_eq!(by_address["target"], "run 41", "{by_address}");
+    let elsewhere = format!("{}/repos/13/pipeline/41", setup.wp.uri());
+    let refused = common::try_call(
+        &client,
+        "ci_control",
+        args(json!({ "action": "rerun", "run": elsewhere })),
+    )
+    .await;
+    assert!(
+        refused
+            .as_ref()
+            .is_err_and(|e| e.contains("is not a run of")),
+        "{refused:?}"
+    );
+    client.cancel().await.unwrap();
+}
+
+#[tokio::test]
 async fn woodpecker_cancels_restarts_dispatches_and_lists_agents() {
     let setup = woodpecker_repo(Caller::Admin, pipeline(42, "running", "running")).await;
     setup
