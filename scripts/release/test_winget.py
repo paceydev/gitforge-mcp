@@ -58,6 +58,9 @@ class Packaging(unittest.TestCase):
                 self.assertIn("/v0.2.1/", item["InstallerUrl"])
                 self.assertTrue(item["NestedInstallerFiles"][0]["RelativeFilePath"].endswith("\\gitforge-mcp.exe"))
             documents = winget.manifests("0.2.1", installers)
+            locale = documents[winget.IDENTIFIER + ".locale.en-US.yaml"]
+            self.assertEqual(locale["PrivacyUrl"], locale["PackageUrl"] + "/blob/main/PRIVACY.md")
+            self.assertTrue((Path(winget.__file__).resolve().parents[2] / "PRIVACY.md").is_file())
             out = winget.write_manifests(root / "out", "0.2.1", documents)
             self.assertNotIn("Scope:", (out / (winget.IDENTIFIER + ".installer.yaml")).read_text())
             for path in out.glob("*.yaml"):
