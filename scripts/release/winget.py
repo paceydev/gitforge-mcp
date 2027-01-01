@@ -106,6 +106,7 @@ def yaml_lines(value, indent=0):
 
 
 def manifests(version, installers):
+    package_url = f"https://github.com/{REPOSITORY}"
     common = {"PackageIdentifier": IDENTIFIER, "PackageVersion": version}
     return {
         IDENTIFIER + ".yaml": dict(common, DefaultLocale="en-US", ManifestType="version", ManifestVersion=SCHEMA_VERSION),
@@ -119,7 +120,8 @@ def manifests(version, installers):
             common, PackageLocale="en-US", Publisher="paceydev",
             PublisherUrl="https://github.com/paceydev",
             PublisherSupportUrl=f"https://github.com/{REPOSITORY}/issues",
-            PackageName="gitforge-mcp", PackageUrl=f"https://github.com/{REPOSITORY}",
+            PackageName="gitforge-mcp", PackageUrl=package_url,
+            PrivacyUrl=f"{package_url}/blob/main/PRIVACY.md",
             License="MIT OR Apache-2.0",
             ShortDescription="Forge-aware MCP tools for CI, pull requests and repository settings",
             Moniker="gitforge-mcp", Tags=["mcp", "ci", "github", "gitea", "forgejo", "jenkins", "woodpecker"],
