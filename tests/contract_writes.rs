@@ -242,6 +242,33 @@ async fn writes_match_every_forge() {
             format!("created {pr}"),
         );
 
+        let posted = common::call(
+            &client,
+            "pull_request",
+            args(json!({
+                "action":"comment","number":number,"body":"Conversation contract"
+            })),
+        )
+        .await;
+        let conversation = common::call(
+            &client,
+            "pull_request",
+            args(json!({
+                "action":"comments","number":number
+            })),
+        )
+        .await;
+        check(
+            posted["comment"]["id"].is_u64()
+                && conversation["comments"].as_array().is_some_and(|items| {
+                    items.iter().any(|item| {
+                        item["id"] == posted["comment"]["id"]
+                            && item["body"] == "Conversation contract"
+                    })
+                }),
+            format!("posted {posted}, got {conversation}"),
+        );
+
         let moved = common::try_call(
             &client,
             "pull_request",
@@ -594,6 +621,20 @@ async fn writes_match_every_forge() {
                 .as_ref()
                 .is_err_and(|e| e.contains("read-only mode")),
             format!("read-only cancel_auto_merge: {refused:?}"),
+        );
+        let refused = common::try_call(
+            &ro,
+            "pull_request",
+            args(json!({
+                "action":"comment", "number":number, "body":"must not be sent"
+            })),
+        )
+        .await;
+        check(
+            refused
+                .as_ref()
+                .is_err_and(|e| e.contains("read-only mode")),
+            format!("read-only comment: {refused:?}"),
         );
         ro.cancel().await.unwrap();
     }

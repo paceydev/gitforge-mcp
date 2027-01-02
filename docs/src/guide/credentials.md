@@ -43,6 +43,8 @@ Choose scopes from this table:
 | Scope | Needed for |
 |---|---|
 | `read:repository` | reading the repository, CI runs and logs, and pull requests |
+| `read:issue` | reading PR conversation comments via the issue API |
+| `write:issue` | posting PR conversation comments |
 | `read:user` | showing who you're signed in as, and runners registered to your own account and your other repositories' jobs |
 | `read:organization` | runners registered to an organisation that owns the repository, and its repositories' jobs |
 | `read:admin` | runners registered to the whole instance, and every repository's jobs (site administrators only) |
@@ -70,7 +72,7 @@ repository permissions:
 | *Commit statuses*: read | CI outside Actions that reports through commit statuses |
 | *Pull requests*: read | listing and reading pull requests and their reviews |
 | *Contents*: write | merging pull requests, and deleting the branch afterwards |
-| *Pull requests*: write | opening pull requests, and merging once checks pass |
+| *Pull requests*: write | opening pull requests, posting conversation comments and merging once checks pass |
 | *Actions*: write | cancelling, rerunning and dispatching CI |
 | *Secrets*: read or write | listing repository secret names, or setting and deleting secrets |
 | *Variables*: read or write | listing repository variables and their values, or setting and deleting variables |

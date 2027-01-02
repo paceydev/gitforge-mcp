@@ -80,7 +80,7 @@ who asked for each change.
 | Grant | Lets the client |
 |---|---|
 | `ci` | cancel, rerun and start CI |
-| `pull-requests` | open and merge pull requests |
+| `pull-requests` | comment on, open and merge pull requests |
 | `settings` | read and change repository settings and webhooks |
 | `actions-config` | read and change Actions variables, and list and delete secrets |
 | `runners` | see runners, their queues and the names of other repositories using them |

@@ -172,6 +172,7 @@ fn swagger_paths(spec: &Value) -> BTreeSet<String> {
 fn feature_paths(kind: &str, feature: &str) -> &'static [&'static str] {
     match (kind, feature) {
         (_, "actions_config_read" | "actions_config_write") => &["/repos/{}/{}/actions/secrets"],
+        (_, "pull_request_comment") => &["/repos/{}/{}/issues/{}/comments"],
         (_, "ci_runs") => &["/repos/{}/{}/actions/runs"],
         (_, "ci_jobs") => &["/repos/{}/{}/actions/runs/{}/jobs"],
         (_, "ci_logs") => &["/repos/{}/{}/actions/jobs/{}/logs"],
@@ -194,6 +195,7 @@ fn feature_paths(kind: &str, feature: &str) -> &'static [&'static str] {
 const SPEC_CHECKED: &[&str] = &[
     "actions_config_read",
     "actions_config_write",
+    "pull_request_comment",
     "ci_runs",
     "ci_jobs",
     "ci_logs",

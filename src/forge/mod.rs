@@ -6,6 +6,7 @@
 //! others bolted on.
 
 mod contents;
+pub mod conversation;
 pub mod gitea;
 pub mod github;
 pub mod gitlab;
@@ -160,6 +161,9 @@ pub trait Forge: Send + Sync {
         repo: &RepoRef,
         number: u64,
     ) -> impl Future<Output = Result<Option<PullRequest>, ApiError>> + Send;
+
+    fn conversation<'a>(&'a self, repo: &'a RepoRef, number: u64)
+    -> conversation::Conversation<'a>;
 
     /// Every review of a pull request, with its line comments.
     fn pull_request_reviews(
@@ -413,6 +417,18 @@ impl Forge for AnyForge {
         number: u64,
     ) -> Result<Option<PullRequest>, ApiError> {
         delegate!(self, f => f.pull_request(repo, number))
+    }
+
+    fn conversation<'a>(
+        &'a self,
+        repo: &'a RepoRef,
+        number: u64,
+    ) -> conversation::Conversation<'a> {
+        match self {
+            Self::Gitea(f) => f.conversation(repo, number),
+            Self::Github(f) => f.conversation(repo, number),
+            Self::Gitlab(f) => f.conversation(repo, number),
+        }
     }
 
     async fn pull_request_reviews(

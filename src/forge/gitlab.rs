@@ -351,6 +351,22 @@ impl Forge for Gitlab {
             .map(|m| m.into_pull_request(true)))
     }
 
+    fn conversation<'a>(
+        &'a self,
+        repo: &'a RepoRef,
+        number: u64,
+    ) -> super::conversation::Conversation<'a> {
+        super::conversation::Conversation {
+            http: &self.http,
+            host: &repo.host,
+            url: self.project_api(
+                &repo.full_name(),
+                &format!("/merge_requests/{number}/notes"),
+            ),
+            api: super::conversation::Api::Notes,
+        }
+    }
+
     async fn pull_request_reviews(
         &self,
         repo: &RepoRef,

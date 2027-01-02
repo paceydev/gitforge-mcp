@@ -1,5 +1,7 @@
-//! The MCP server, bound to one repository. It serves one client over
+//! The MCP server, with a default repository and optional stdio aliases. It serves one client over
 //! stdio, or one client of the HTTP server in `http`.
+
+mod repositories;
 
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -102,6 +104,8 @@ const ACTIONS: &[ActionTable] = &[
             ("list", Feature::PullRequestRead),
             ("get", Feature::PullRequestRead),
             ("reviews", Feature::PullRequestRead),
+            ("comments", Feature::PullRequestRead),
+            ("comment", Feature::PullRequestComment),
             ("create", Feature::PullRequestWrite),
             ("merge", Feature::PullRequestWrite),
             ("merge_when_ready", Feature::PullRequestAutoMerge),
@@ -471,6 +475,7 @@ struct Inner {
 pub struct GitforgeServer {
     inner: Arc<Inner>,
     tool_router: ToolRouter<Self>,
+    repositories: Arc<std::collections::BTreeMap<String, Self>>,
 }
 
 fn reply(result: Result<serde_json::Value, ToolError>) -> Result<CallToolResult, McpError> {
@@ -492,6 +497,7 @@ impl GitforgeServer {
                 tasks: TaskManager::new(),
             }),
             tool_router: Self::tool_router(),
+            repositories: Arc::default(),
         }
     }
 
@@ -687,7 +693,8 @@ when the user asked for it.",
 (open, closed, all). action=get with number returns one in full, including whether it can merge cleanly and the CI \
 verdict of its head commit and where its reviews stand. action=reviews with number lists its reviews and their \
 comments on lines of the diff (path, line, diff hunk), by default only what is still open (include_resolved=true \
-for the rest). action=create opens one (head defaults to the checkout's branch, base to the default \
+for the rest). action=comments reads conversation pages by number. action=comment posts body to that number \
+only when the user asks. action=create opens one (head defaults to the checkout's branch, base to the default \
 branch). action=merge merges one, refusing if its head moved from expected_head_sha, it conflicts, or (unless \
 require_ci=false) its CI hasn't passed. action=merge_when_ready merges once CI passes: at once if it already has, \
 otherwise the forge merges it when the checks its base branch requires pass (refused if the base requires none), \
@@ -742,6 +749,7 @@ impl GitforgeServer {
     /// timeout defaults to the longest allowed.
     async fn ci_wait_task(
         &self,
+        tasks: &TaskManager,
         request: CallToolRequestParams,
     ) -> Result<CallToolResponse, McpError> {
         let mut params: CiWaitParams =
@@ -758,7 +766,7 @@ impl GitforgeServer {
             .with_ttl_ms((timeout.min(tools::MAX_WAIT) + TASK_TTL_MARGIN_SECONDS) * MS_PER_SECOND)
             .with_poll_interval_ms(TASK_POLL_INTERVAL_MS)
             .with_status_message("waiting for CI");
-        let task = self.inner.tasks.spawn(options, move |ctx| {
+        let task = tasks.spawn(options, move |ctx| {
             Box::pin(async move {
                 let report = {
                     let ctx = ctx.clone();
@@ -791,23 +799,24 @@ impl GitforgeServer {
     pub async fn call_tool_directly(
         &self,
         name: &str,
-        args: serde_json::Value,
+        mut args: serde_json::Value,
         progress: Option<tools::Progress<'_>>,
     ) -> Result<serde_json::Value, String> {
-        let report = self.report().await;
+        let target = self.select_repository(args.as_object_mut())?;
+        let report = target.report().await;
         if let Some(action) = requested_action(name, args.as_object())
             && let Some(refusal) = action_refusal(name, &action, report.capabilities.as_ref())
         {
             return Err(refusal);
         }
-        self.offers(name).await?;
+        target.offers(name).await?;
         fn parse<T: serde::de::DeserializeOwned>(args: serde_json::Value) -> Result<T, String> {
             serde_json::from_value(args).map_err(|e| format!("bad arguments: {e}"))
         }
         if name == "forge_context" {
             return serde_json::to_value(report).map_err(|e| e.to_string());
         }
-        let session = self.session().await.map_err(|e| e.0)?;
+        let session = target.session().await.map_err(|e| e.0)?;
         let result = match name {
             "ci_status" => tools::ci_status(&session, &parse(args)?).await,
             "ci_logs" => tools::ci_logs(&session, &parse(args)?).await,
@@ -956,6 +965,7 @@ impl ServerHandler for GitforgeServer {
         })
         .with_instructions(match self.inner.options.client {
             Some(_) => INSTRUCTIONS_OVER_HTTP.to_owned(),
+            None if !self.repositories.is_empty() => "Omit repository for the default checkout. For another configured repository, pass its alias on every call, including forge_context. Tools and actions shown cover all configured repositories; permissions are checked for the selected target. Aliases have no local checkout. Specify a branch, run or full SHA for CI and a head for PR creation.".to_owned(),
             None => instructions(self.inner.options.source.dir()),
         });
         config.server_info = Implementation::new("gitforge-mcp", env!("CARGO_PKG_VERSION"));
@@ -967,14 +977,13 @@ impl ServerHandler for GitforgeServer {
         _request: Option<PaginatedRequestParams>,
         _context: RequestContext<RoleServer>,
     ) -> Result<ListToolsResult, McpError> {
-        let caps = match tokio::time::timeout(FIRST_PROBE_TIMEOUT, self.report()).await {
-            Ok(report) => report.capabilities,
-            Err(_) => None,
-        };
-        let mut tools = offered(self.tool_router.list_all(), caps.as_ref());
+        let mut tools = self.advertised_tools().await;
         match self.inner.options.client {
             Some(_) => describe_over_http(&mut tools),
-            None => describe_ci_wait(&mut tools, self.inner.options.source.dir()),
+            None if self.repositories.is_empty() => {
+                describe_ci_wait(&mut tools, self.inner.options.source.dir())
+            }
+            None => {}
         }
         *self
             .inner
@@ -995,10 +1004,13 @@ impl ServerHandler for GitforgeServer {
         // The call goes on if its client disconnects. Stopping the server
         // waits for this instead of cutting a change off half made.
         let _in_progress = self.inner.options.client.as_ref().map(|c| c.calls.token());
+        let target = self
+            .select_repository(request.arguments.as_mut())
+            .map_err(|e| McpError::invalid_params(e, None))?;
         let gate = gate_for(&request.name);
         let caps = match gate {
             Some(Gate::Always) => None,
-            Some(_) => self.report().await.capabilities,
+            Some(_) => target.report().await.capabilities,
             None => None,
         };
         let allowed = match gate {
@@ -1021,13 +1033,13 @@ impl ServerHandler for GitforgeServer {
         {
             return Ok(CallToolResult::error(vec![ContentBlock::text(refusal)]).into());
         }
-        self.log_change(&request.name, action.as_deref());
+        target.log_change(&request.name, action.as_deref());
         if request.name == "ci_wait"
             && context
                 .client_capabilities()
                 .is_some_and(|caps| caps.supports_tasks())
         {
-            return self.ci_wait_task(request).await;
+            return target.ci_wait_task(&self.inner.tasks, request).await;
         }
         if request.name == "ci_wait" && self.inner.options.client.is_some() {
             request
@@ -1037,7 +1049,7 @@ impl ServerHandler for GitforgeServer {
                 .or_insert_with(|| HTTP_WAIT.into());
         }
         self.tool_router
-            .call(ToolCallContext::new(self, request, context))
+            .call(ToolCallContext::new(target, request, context))
             .await
     }
 
@@ -1251,6 +1263,20 @@ mod tests {
     }
 
     #[test]
+    fn aliases_must_be_explicit_and_unambiguous() {
+        let valid = "upstream=https://example.com/acme/widgets".to_string();
+        for invalid in [
+            vec![valid.clone(), valid.clone()],
+            vec!["=https://example.com/acme/widgets".into()],
+            vec!["upstream=https://dev@example.com/acme/widgets".into()],
+            vec!["upstream=file:///acme/widgets".into()],
+        ] {
+            assert!(server().with_repositories(&invalid).is_err());
+        }
+        assert!(server().with_repositories(&[valid]).is_ok());
+    }
+
+    #[test]
     fn action_lists_follow_the_forge_version() {
         let all = server().tool_router.list_all();
         let fj15 = offered(
@@ -1281,6 +1307,8 @@ mod tests {
             schema_actions(tool(&fj17, "pull_request").unwrap()),
             [
                 "cancel_auto_merge",
+                "comment",
+                "comments",
                 "create",
                 "get",
                 "list",
@@ -1292,14 +1320,17 @@ mod tests {
     }
 
     #[test]
-    fn readers_get_read_only_pull_requests_and_no_ci_control() {
+    fn authenticated_readers_can_comment_but_not_control_ci() {
         let all = server().tool_router.list_all();
         let reader = offered(all, Some(&caps(ForgeKind::Forgejo, (17, 0), false, false)));
         let prs = tool(&reader, "pull_request").unwrap();
-        assert_eq!(schema_actions(prs), ["get", "list", "reviews"]);
+        assert_eq!(
+            schema_actions(prs),
+            ["comment", "comments", "get", "list", "reviews"]
+        );
         let ann = prs.annotations.as_ref().unwrap();
-        assert_eq!(ann.read_only_hint, Some(true));
-        assert_eq!(ann.destructive_hint, Some(false));
+        assert_eq!(ann.read_only_hint, Some(false));
+        assert_eq!(ann.destructive_hint, Some(true));
         assert!(tool(&reader, "ci_control").is_none());
         assert!(tool(&reader, "ci_wait").is_some());
     }
@@ -1313,7 +1344,7 @@ mod tests {
         );
         assert_eq!(
             schema_actions(tool(&ro, "pull_request").unwrap()),
-            ["get", "list", "reviews"]
+            ["comments", "get", "list", "reviews"]
         );
         assert!(tool(&ro, "ci_control").is_none());
     }

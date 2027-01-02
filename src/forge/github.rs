@@ -275,6 +275,19 @@ impl Forge for Github {
             .map(|p| p.into_pull_request(true)))
     }
 
+    fn conversation<'a>(
+        &'a self,
+        repo: &'a RepoRef,
+        number: u64,
+    ) -> super::conversation::Conversation<'a> {
+        super::conversation::Conversation {
+            http: &self.http,
+            host: &repo.host,
+            url: self.repo_api(repo, &format!("/issues/{number}/comments")),
+            api: super::conversation::Api::Github,
+        }
+    }
+
     async fn pull_request_reviews(
         &self,
         repo: &RepoRef,

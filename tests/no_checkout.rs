@@ -109,3 +109,38 @@ async fn a_nested_path_is_reported_not_guessed_at() {
         report.problems
     );
 }
+
+#[tokio::test]
+async fn direct_calls_can_select_an_alias_without_probing_the_default_host() {
+    let forge = public_forge().await;
+    let default = MockServer::start().await;
+    let server = server_for(&format!("{}/acme/widgets", default.uri()))
+        .with_repositories(&[format!("upstream={}/acme/widgets", forge.uri())])
+        .unwrap();
+    let status = call(
+        &server,
+        "ci_status",
+        json!({
+            "repository": "upstream", "branch": "main"
+        }),
+    )
+    .await
+    .unwrap();
+    assert_eq!(status["verdict"], "success");
+    let refused = call(
+        &server,
+        "pull_request",
+        json!({
+            "repository": "upstream", "action": "comment", "body": "Hello", "number": 1
+        }),
+    )
+    .await
+    .unwrap_err();
+    assert!(refused.contains("credential"), "{refused}");
+    assert!(
+        call(&server, "forge_context", json!({"repository":"missing"}))
+            .await
+            .is_err()
+    );
+    assert!(default.received_requests().await.unwrap().is_empty());
+}

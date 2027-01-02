@@ -31,6 +31,7 @@ struct CacheFile {
     repos: BTreeMap<String, CachedProbe>,
 }
 
+#[derive(Clone)]
 pub struct Cache {
     path: Option<PathBuf>,
 }
@@ -72,6 +73,11 @@ impl Cache {
     /// the request.
     pub fn put(&self, key: &str, probe: CachedProbe) {
         let Some(path) = &self.path else { return };
+        // Several repository probes can finish at once in the same process.
+        static WRITER: std::sync::Mutex<()> = std::sync::Mutex::new(());
+        let _guard = WRITER
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         let mut file = self.read();
         file.repos.insert(key.to_owned(), probe);
         let Ok(text) = serde_json::to_string_pretty(&file) else {

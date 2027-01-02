@@ -527,3 +527,58 @@ async fn the_graph_takes_needs_and_stages_from_graphql() {
     let commit = page.json("/api/commit").await;
     assert_eq!(commit["previews"], false);
 }
+
+#[tokio::test]
+async fn conversation_uses_mr_notes_without_system_events_or_diff_threads() {
+    let dir = tempfile::tempdir().unwrap();
+    let (forge, _) = fake_gitlab(dir.path(), DEVELOPER).await;
+    let at = format!("{PROJECT}/merge_requests/3");
+    get(
+        &forge,
+        &at,
+        merge_request(3, "opened", "2026-11-03T10:00:00Z"),
+    )
+    .await;
+    let endpoint = format!("{at}/notes");
+    let note = json!({"id":13,"body":"Thanks","author":{"username":"dev"},"type":null});
+    Mock::given(method("GET"))
+        .and(path(&endpoint))
+        .and(query_param("sort", "asc"))
+        .and(query_param("per_page", "3"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!([
+            {"id":10,"system":true,"body":"event"},
+            {"id":11,"type":"DiffNote","body":"diff"},
+            note
+        ])))
+        .mount(&forge)
+        .await;
+    Mock::given(method("POST"))
+        .and(path(&endpoint))
+        .and(body_partial_json(json!({"body":"Thanks"})))
+        .respond_with(ResponseTemplate::new(201).set_body_json(note))
+        .expect(1)
+        .mount(&forge)
+        .await;
+    let client = start(dir.path(), &forge).await;
+    let result = common::call(
+        &client,
+        "pull_request",
+        args(json!({
+            "action":"comments","number":3,"limit":3
+        })),
+    )
+    .await;
+    assert_eq!(result["count"], 1);
+    assert_eq!(result["next_page"], 2);
+    assert_eq!(result["comments"][0]["author"], "dev");
+    let posted = common::call(
+        &client,
+        "pull_request",
+        args(json!({
+            "action":"comment","number":3,"body":"Thanks"
+        })),
+    )
+    .await;
+    assert_eq!(posted["comment"], result["comments"][0]);
+    client.cancel().await.unwrap();
+}

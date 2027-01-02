@@ -8,6 +8,9 @@ tool. You don't need to know the tools to use them; this is for reading
 what the agent did, or for calling them yourself with
 [`gitforge-mcp call`](../guide/command-line.md#gitforge-mcp-call).
 
+With [additional repositories](../guide/command-line.md#additional-repositories)
+configured, every tool accepts a `repository` alias for that call only.
+
 ## Tools
 
 | Tool | Answers | Offered when | Changes anything |
@@ -18,7 +21,7 @@ what the agent did, or for calling them yourself with
 | [`ci_runners`](ci-runners.md) | Is a runner free, and what is waiting? | runners can be listed (repository admins) | no |
 | [`ci_wait`](ci-wait.md) | Tell me when CI finishes | CI runs or commit statuses can be read | no |
 | [`ci_estimate`](ci-estimate.md) | How long will CI take? | CI runs can be read | no |
-| [`pull_request`](pull-request.md) | List, read, open and merge pull requests | pull requests can be read | `create`, `merge`, `merge_when_ready`, `cancel_auto_merge` |
+| [`pull_request`](pull-request.md) | List, read, open and merge pull requests | pull requests can be read | `comment`, `create`, `merge`, `merge_when_ready`, `cancel_auto_merge` |
 | [`ci_control`](ci-control.md) | Cancel, rerun or dispatch CI | the forge can do one of them, with write access | always |
 | [`actions_config`](actions-config.md) | List and manage Actions secrets and readable variables | repository admin, Actions enabled | `set`, `delete` |
 | [`repo_settings`](repo-settings.md) | Show and change merge options, branch protection and webhooks | you are an admin of the repository | `apply`, `revert`, `test_webhook` |

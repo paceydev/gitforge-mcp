@@ -3,6 +3,16 @@
 use rmcp::schemars;
 use serde::{Deserialize, Serialize};
 
+#[derive(Debug, Serialize)]
+pub struct ConversationComment {
+    pub id: u64,
+    pub author: Option<String>,
+    pub body: String,
+    pub created_at: Option<String>,
+    pub updated_at: Option<String>,
+    pub url: Option<String>,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum PrState {
