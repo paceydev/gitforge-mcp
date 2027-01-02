@@ -1200,3 +1200,133 @@ async fn inline_variables_need_no_grant_and_preserve_forge_validation() {
     }
     client.cancel().await.unwrap();
 }
+
+#[tokio::test]
+async fn conversation_uses_the_selected_repository_and_its_own_permissions() {
+    use rmcp::{ServiceExt, transport::TokioChildProcess};
+    let dir = tempfile::tempdir().unwrap();
+    let (forge, _) = fake_github(dir.path(), true).await;
+    let upstream = "/api/v3/repos/acme/upstream";
+    get(
+        &forge,
+        upstream,
+        json!({
+            "full_name":"acme/upstream", "default_branch":"main", "archived":false, "private":false,
+            "permissions":{"pull":true,"push":false,"admin":false}
+        }),
+    )
+    .await;
+    get(
+        &forge,
+        &format!("{upstream}/pulls/7"),
+        json!({
+            "number":7,"title":"Change","state":"open","merged":false,"user":{"login":"dev"},
+            "head":{"ref":"topic","sha":"a".repeat(40)},"base":{"ref":"main","sha":"b".repeat(40)}
+        }),
+    )
+    .await;
+    let endpoint = format!("{upstream}/issues/7/comments");
+    let entry = json!({"id":17, "user":{"login":"dev"}, "body":"Fixed", "html_url":"https://example.com/acme/upstream/pull/7#issuecomment-17"});
+    Mock::given(method("GET"))
+        .and(path(&endpoint))
+        .and(query_param("page", "2"))
+        .and(query_param("per_page", "1"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!([entry])))
+        .expect(1)
+        .mount(&forge)
+        .await;
+    Mock::given(method("POST"))
+        .and(path(&endpoint))
+        .and(body_partial_json(json!({"body":"Fixed"})))
+        .respond_with(ResponseTemplate::new(201).set_body_json(entry.clone()))
+        .expect(1)
+        .mount(&forge)
+        .await;
+    let var = format!("GITFORGE_TOKEN_127_0_0_1_{}", forge.address().port());
+    let mut cmd = common::command(dir.path(), &[(&var, TOKEN)]);
+    cmd.arg("--allow-repo")
+        .arg(format!("upstream={}/acme/upstream", forge.uri()));
+    let client = ().serve(TokioChildProcess::new(cmd).unwrap()).await.unwrap();
+    let tools = common::tools(&client).await;
+    let schema = &tools
+        .iter()
+        .find(|t| t.name == "pull_request")
+        .unwrap()
+        .input_schema;
+    assert_eq!(
+        schema["properties"]["repository"]["enum"],
+        json!(["upstream"])
+    );
+    let post = json!({"repository":"upstream","action":"comment","number":7,"body":"Fixed"});
+    for bad in [
+        json!(null),
+        json!("unknown"),
+        json!("https://example.com/acme/widgets"),
+    ] {
+        let mut bad_post = post.clone();
+        bad_post["repository"] = bad;
+        assert!(
+            common::try_call(&client, "pull_request", args(bad_post))
+                .await
+                .is_err()
+        );
+    }
+    let refused = common::try_call(
+        &client,
+        "pull_request",
+        args(json!({
+            "repository":"upstream","action":"merge","number":7
+        })),
+    )
+    .await
+    .unwrap_err();
+    assert!(refused.contains("push"), "{refused}");
+    let posted = common::call(&client, "pull_request", args(post)).await;
+    assert_eq!(posted["comment"]["id"], 17);
+    let result = common::call(
+        &client,
+        "pull_request",
+        args(json!({
+            "repository":"upstream","action":"comments","number":7,"page":2,"limit":1
+        })),
+    )
+    .await;
+    assert_eq!(result["comments"][0]["author"], "dev");
+    assert_eq!(result["comments"][0]["url"], entry["html_url"]);
+    assert_eq!(result["next_page"], 3);
+    let default = common::forge_context(&client, false).await;
+    assert_eq!(default["binding"]["repo"]["name"], "widgets");
+    client.cancel().await.unwrap();
+}
+
+#[tokio::test]
+async fn comment_does_not_target_an_issue_or_retry_an_uncertain_write() {
+    let dir = tempfile::tempdir().unwrap();
+    let (forge, head) = fake_github(dir.path(), false).await;
+    mount_pull_request(&forge, &head, false).await;
+    Mock::given(method("POST"))
+        .and(path(format!("{REPO}/issues/7/comments")))
+        .respond_with(ResponseTemplate::new(503))
+        .expect(1)
+        .mount(&forge)
+        .await;
+    Mock::given(method("POST"))
+        .and(path(format!("{REPO}/issues/8/comments")))
+        .respond_with(ResponseTemplate::new(201))
+        .expect(0)
+        .mount(&forge)
+        .await;
+    let client = start(dir.path(), &forge).await;
+    for (number, body) in [(7, "  "), (8, "ordinary issue"), (7, "post once")] {
+        let result = common::try_call(
+            &client,
+            "pull_request",
+            args(json!({
+                "action":"comment","number":number,"body":body
+            })),
+        )
+        .await;
+        assert!(result.is_err());
+    }
+    client.cancel().await.unwrap();
+}

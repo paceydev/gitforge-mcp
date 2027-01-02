@@ -17,6 +17,32 @@ in each release archive.
 With no command (or `serve`), it serves MCP over stdio. This is what agents
 run. stdout carries the protocol, and logs go to stderr.
 
+## Additional repositories
+
+For stdio (`serve`) and `call`, repeat `--allow-repo ALIAS=URL` to give the
+client access to specific additional repositories. Use unique aliases made
+of ASCII letters, digits, underscores and hyphens. Supply a complete HTTP(S)
+repository URL without credentials, a query or a fragment. Prefer HTTPS.
+
+```bash
+gitforge-mcp serve --allow-repo upstream=https://example.com/acme/widgets
+gitforge-mcp call forge_context '{"repository":"upstream"}' --allow-repo upstream=https://example.com/acme/widgets
+```
+
+Every tool accepts the optional `repository` argument when aliases are configured.
+Pass the alias on **each** call. Omitting it uses the original checkout.
+A URL or unknown alias in a tool call is rejected. The tool list covers
+the configured repositories together. Call `forge_context` with an alias to
+check that target's permissions. Each repository uses its own probe and
+the credentials configured for its host. The additional targets have no
+checkout, so specify a head branch for PR creation and a branch, full SHA
+or run for CI. Nested GitLab groups work in the URL.
+
+An alias grants access to all operations the configured identity can perform
+through these tools. Use `--read-only` to disable writes on every target.
+For HTTP use [repository and client grants](http.md) instead. An HTTP tool
+call cannot select another repository.
+
 ## `gitforge-mcp http`
 
 Serves MCP over HTTP, for clients that can't start a program on this

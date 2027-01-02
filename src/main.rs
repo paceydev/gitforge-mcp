@@ -46,6 +46,9 @@ struct Target {
     /// only remote if there is one.
     #[arg(long, global = true, env = "GITFORGE_MCP_REMOTE")]
     remote: Option<String>,
+    /// Additional repository for stdio or call, as ALIAS=URL. Repeat for more.
+    #[arg(long, global = true, value_name = "ALIAS=URL")]
+    allow_repo: Vec<String>,
     /// The config file. Defaults to ~/.config/gitforge-mcp/config.toml
     /// (%APPDATA%\gitforge-mcp\config.toml on Windows).
     #[arg(long, global = true, env = CONFIG_ENV)]
@@ -210,6 +213,15 @@ async fn main() -> ExitCode {
         Ok(cli) => cli,
         Err(e) => return usage(&e),
     };
+    if !cli.target.allow_repo.is_empty()
+        && !matches!(
+            cli.command,
+            None | Some(Command::Serve | Command::Call { .. })
+        )
+    {
+        eprintln!("--allow-repo is only available with serve or call");
+        return ExitCode::from(USAGE_ERROR);
+    }
     start_logging(cli.command.as_ref());
     if cli.licenses {
         #[cfg(has_notices)]
@@ -316,7 +328,9 @@ fn options(target: &Target) -> Options {
 }
 
 async fn serve(target: &Target) -> anyhow::Result<ExitCode> {
-    let server = GitforgeServer::new(options(target), Cache::default_location());
+    let server = GitforgeServer::new(options(target), Cache::default_location())
+        .with_repositories(&target.allow_repo)
+        .map_err(anyhow::Error::msg)?;
     let service = server.serve(stdio()).await?;
     service.waiting().await?;
     Ok(ExitCode::SUCCESS)
@@ -440,7 +454,9 @@ async fn print_context(target: &Target) -> anyhow::Result<ExitCode> {
 async fn call(target: &Target, tool: &str, args: &str) -> anyhow::Result<ExitCode> {
     let args: serde_json::Value =
         serde_json::from_str(args).map_err(|e| anyhow::anyhow!("arguments are not JSON: {e}"))?;
-    let server = GitforgeServer::new(options(target), Cache::default_location());
+    let server = GitforgeServer::new(options(target), Cache::default_location())
+        .with_repositories(&target.allow_repo)
+        .map_err(anyhow::Error::msg)?;
     match server.call_tool_directly(tool, args, None).await {
         Ok(value) => {
             println!("{}", serde_json::to_string_pretty(&value)?);

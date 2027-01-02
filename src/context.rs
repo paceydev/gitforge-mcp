@@ -228,8 +228,12 @@ pub async fn probe(options: &Options, cache: &Cache) -> (Report, Option<Session>
             return (fail(report, problems, e, cache, &key, options), None);
         }
     };
-    let (capabilities, ci_systems, providers) =
+    let (mut capabilities, ci_systems, providers) =
         capabilities_with_ci(&forge, &repo_ref, &repo, &config, options).await;
+    // Public repositories may accept comments from signed-in non-contributors.
+    if !has_credential {
+        capabilities.disable_anonymous_comments();
+    }
     report.ci_systems = ci_systems;
     report.capabilities = Some(capabilities.clone());
     cache.put(
@@ -306,7 +310,10 @@ fn fail(
     match cache.get(key) {
         Some(cached) => {
             report.status = Status::Cached;
-            let caps = Capabilities::evaluate(&cached.server, &cached.repo);
+            let mut caps = Capabilities::evaluate(&cached.server, &cached.repo);
+            if cached.user.is_none() {
+                caps.disable_anonymous_comments();
+            }
             report.capabilities = Some(options.limit(caps));
             report.forge = Some(cached.server);
             report.user = cached.user;

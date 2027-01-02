@@ -468,6 +468,11 @@ async fn a_client_does_only_what_it_was_granted() {
 
     // Asked for anyway, nothing reaches the forge.
     let writes = [
+        ("forge_context", json!({"repository":"other"})),
+        (
+            "pull_request",
+            json!({"action":"comment","number":1,"body":"No grant"}),
+        ),
         ("ci_control", dispatch()),
         ("ci_runners", json!({})),
         ("actions_config", json!({ "action": "list" })),

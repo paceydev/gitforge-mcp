@@ -42,6 +42,7 @@ pub enum Feature {
     /// statuses.
     CiStatuses,
     PullRequestRead,
+    PullRequestComment,
     PullRequestWrite,
     /// Schedule a pull request to merge once its required checks pass, and
     /// cancel that.
@@ -61,7 +62,8 @@ impl Feature {
     pub fn is_write(self) -> bool {
         matches!(
             self,
-            Feature::PullRequestWrite
+            Feature::PullRequestComment
+                | Feature::PullRequestWrite
                 | Feature::PullRequestAutoMerge
                 | Feature::CiCancel
                 | Feature::CiRerun
@@ -72,7 +74,7 @@ impl Feature {
         )
     }
 
-    pub const ALL: [Feature; 20] = [
+    pub const ALL: [Feature; 21] = [
         Feature::CiRuns,
         Feature::CiJobs,
         Feature::CiLogs,
@@ -86,6 +88,7 @@ impl Feature {
         Feature::CiJobTimings,
         Feature::CiStatuses,
         Feature::PullRequestRead,
+        Feature::PullRequestComment,
         Feature::PullRequestWrite,
         Feature::PullRequestAutoMerge,
         Feature::RepoSettingsRead,
@@ -141,10 +144,9 @@ fn github_support(feature: Feature) -> Support {
         // branch protection, webhooks and their deliveries included, is
         // in GHES 3.14's API description; github.com is always current.
         CiRuns | CiJobs | CiLogs | CiCancel | CiRerun | CiRerunFailed | CiDispatch | CiRunners
-        | CiQueue | CiJobTimings | CiStatuses | PullRequestRead | PullRequestWrite
-        | PullRequestAutoMerge | RepoSettingsRead | RepoSettings | WebhookDeliveries => {
-            Support::Since(GHES_3_14)
-        }
+        | CiQueue | CiJobTimings | CiStatuses | PullRequestRead | PullRequestComment
+        | PullRequestWrite | PullRequestAutoMerge | RepoSettingsRead | RepoSettings
+        | WebhookDeliveries => Support::Since(GHES_3_14),
         ActionsConfigRead | ActionsConfigWrite => Support::Always,
     }
 }
@@ -164,10 +166,9 @@ fn gitea_support(feature: Feature) -> Support {
         // field the driver uses, are in every spec checked, and so is
         // `merge_when_checks_succeed` on the merge endpoint, with DELETE on
         // it to cancel (1.22 on).
-        CiStatuses | PullRequestRead | PullRequestWrite | PullRequestAutoMerge
-        | RepoSettingsRead | RepoSettings | ActionsConfigRead | ActionsConfigWrite => {
-            Support::Always
-        }
+        CiStatuses | PullRequestRead | PullRequestComment | PullRequestWrite
+        | PullRequestAutoMerge | RepoSettingsRead | RepoSettings | ActionsConfigRead
+        | ActionsConfigWrite => Support::Always,
         // Gitea keeps deliveries but its API doesn't list them (main has
         // it, unreleased).
         WebhookDeliveries => Support::Never,
@@ -185,10 +186,9 @@ fn forgejo_support(feature: Feature) -> Support {
         CiQueue => Support::Since(FORGEJO_11),
         // In every spec checked, as on Gitea (`merge_when_checks_succeed`
         // from Forgejo 9 on).
-        CiStatuses | PullRequestRead | PullRequestWrite | PullRequestAutoMerge
-        | RepoSettingsRead | RepoSettings | ActionsConfigRead | ActionsConfigWrite => {
-            Support::Always
-        }
+        CiStatuses | PullRequestRead | PullRequestComment | PullRequestWrite
+        | PullRequestAutoMerge | RepoSettingsRead | RepoSettings | ActionsConfigRead
+        | ActionsConfigWrite => Support::Always,
         // Forgejo has no endpoint for them.
         WebhookDeliveries => Support::Never,
     }
@@ -198,7 +198,7 @@ fn gitlab_support(feature: Feature) -> Support {
     use Feature::*;
     match feature {
         CiRuns | CiJobs | CiLogs | CiJobTimings | CiQueue | CiRunners | CiCancel
-        | CiRerunFailed | CiDispatch | PullRequestRead | PullRequestWrite
+        | CiRerunFailed | CiDispatch | PullRequestRead | PullRequestComment | PullRequestWrite
         | PullRequestAutoMerge | RepoSettingsRead | RepoSettings => Support::Since(GITLAB_17),
         WebhookDeliveries => Support::Since(GITLAB_17_3),
         // A retry runs only what failed or was cancelled.
@@ -216,7 +216,7 @@ fn access(feature: Feature) -> Access {
     use Feature::*;
     match feature {
         CiRuns | CiJobs | CiLogs | CiLogTail | CiQueue | CiJobTimings | CiStatuses
-        | PullRequestRead => Access::Pull,
+        | PullRequestRead | PullRequestComment => Access::Pull,
         CiCancel | CiRerun | CiRerunFailed | CiDispatch | PullRequestWrite
         | PullRequestAutoMerge => Access::Push,
         // Gitea and Forgejo check repo admin for runner listing on top of
@@ -249,7 +249,10 @@ fn needs_actions(feature: Feature) -> bool {
 /// Features that change the repository, and so are off while it's archived.
 fn writes(feature: Feature) -> bool {
     access(feature) == Access::Push
-        || matches!(feature, Feature::RepoSettings | Feature::ActionsConfigWrite)
+        || matches!(
+            feature,
+            Feature::PullRequestComment | Feature::RepoSettings | Feature::ActionsConfigWrite
+        )
 }
 
 /// What the operator may let a client on the HTTP server do beyond reading
@@ -291,7 +294,7 @@ fn grant_for(feature: Feature) -> Option<Grant> {
     match feature {
         CiRuns | CiJobs | CiLogs | CiLogTail | CiJobTimings | CiStatuses | PullRequestRead => None,
         CiCancel | CiRerun | CiRerunFailed | CiDispatch => Some(Grant::Ci),
-        PullRequestWrite | PullRequestAutoMerge => Some(Grant::PullRequests),
+        PullRequestComment | PullRequestWrite | PullRequestAutoMerge => Some(Grant::PullRequests),
         RepoSettingsRead | RepoSettings | WebhookDeliveries => Some(Grant::Settings),
         ActionsConfigRead | ActionsConfigWrite => Some(Grant::ActionsConfig),
         CiRunners | CiQueue => Some(Grant::Runners),
@@ -318,6 +321,15 @@ pub struct Availability {
 pub struct Capabilities(pub Vec<Availability>);
 
 impl Capabilities {
+    pub(crate) fn disable_anonymous_comments(&mut self) {
+        for a in &mut self.0 {
+            if a.feature == Feature::PullRequestComment && a.available {
+                a.available = false;
+                a.reason = Some("posting a comment needs a credential".into());
+            }
+        }
+    }
+
     pub fn evaluate(server: &ServerInfo, repo: &RepoInfo) -> Self {
         Self::evaluate_with(|f| support(f, server.kind), server, repo)
     }

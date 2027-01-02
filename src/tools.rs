@@ -955,6 +955,10 @@ pub enum PrAction {
     /// Its reviews and their comments on lines of the diff; by default only
     /// what is still open.
     Reviews,
+    /// Read top-level conversation comments.
+    Comments,
+    /// Post a new top-level comment.
+    Comment,
 }
 
 impl PrAction {
@@ -967,13 +971,15 @@ impl PrAction {
             PrAction::MergeWhenReady => "merge_when_ready",
             PrAction::CancelAutoMerge => "cancel_auto_merge",
             PrAction::Reviews => "reviews",
+            PrAction::Comments => "comments",
+            PrAction::Comment => "comment",
         }
     }
 }
 
 #[derive(Debug, Default, Deserialize, schemars::JsonSchema)]
 pub struct PullRequestParams {
-    /// `list` (default), `get`, `reviews`, `create`, `merge`,
+    /// `list` (default), `get`, `reviews`, `comments`, `comment`, `create`, `merge`,
     /// `merge_when_ready` or `cancel_auto_merge`. Only the actions this
     /// forge and your access allow are listed.
     #[serde(default)]
@@ -983,7 +989,9 @@ pub struct PullRequestParams {
     /// For `list`: `open` (default), `closed` or `all`.
     #[serde(default)]
     pub state: StateFilter,
-    /// For `list`: how many to return (default 20, at most 50).
+    /// For `comments`: one-based page number, default 1.
+    pub page: Option<u32>,
+    /// For `list` and `comments`: how many to return (default 20, at most 50).
     pub limit: Option<u32>,
     /// For `create`: the branch with the changes, already pushed. Default:
     /// the checkout's current branch.
@@ -993,7 +1001,7 @@ pub struct PullRequestParams {
     pub base: Option<String>,
     /// For `create`: the title.
     pub title: Option<String>,
-    /// For `create`: the description.
+    /// For `create`: the description. For `comment`: the text to post.
     pub body: Option<String>,
     /// For `merge` and `merge_when_ready`: `merge` (default), `rebase`,
     /// `rebase-merge`, `squash` or `fast-forward-only`. The repository's
@@ -1048,11 +1056,53 @@ pub async fn pull_request(session: &Session, params: &PullRequestParams) -> Tool
             value["number"] = json!(number);
             Ok(value)
         }
+        PrAction::Comments | PrAction::Comment => conversation(session, params).await,
         PrAction::Create => create_pr(session, params).await,
         PrAction::Merge => merge_pr(session, params).await,
         PrAction::MergeWhenReady => merge_when_ready(session, params).await,
         PrAction::CancelAutoMerge => cancel_auto_merge(session, params).await,
     }
+}
+
+async fn conversation(session: &Session, params: &PullRequestParams) -> ToolResult {
+    let number = params
+        .number
+        .filter(|n| *n > 0)
+        .ok_or_else(|| ToolError("conversation actions need a positive `number`".into()))?;
+    let body = if matches!(params.action, PrAction::Comment) {
+        if !session
+            .capabilities
+            .is_available(Feature::PullRequestComment)
+        {
+            return Err(ToolError("posting comments is unavailable".into()));
+        }
+        Some(
+            params
+                .body
+                .as_deref()
+                .filter(|s| !s.trim().is_empty())
+                .ok_or_else(|| ToolError("`comment` needs a nonempty `body`".into()))?,
+        )
+    } else {
+        None
+    };
+    // Issues share the comment endpoint. Never post to an ordinary issue.
+    get_pr(session, number).await?;
+    let thread = session.forge.conversation(&session.repo, number);
+    if let Some(body) = body {
+        let comment = thread.post(body).await?;
+        return Ok(json!({"number":number, "comment":comment}));
+    }
+    let page = params.page.unwrap_or(1);
+    if page == 0 {
+        return Err(ToolError("`page` starts at 1".into()));
+    }
+    let limit = params.limit.unwrap_or(20).clamp(1, 50);
+    let (comments, full) = thread.page(page, limit).await?;
+    let next = if full { page.checked_add(1) } else { None };
+    Ok(
+        json!({"number":number,"comments":comments,"count":comments.len(),"page":page,"next_page":next}),
+    )
 }
 
 async fn get_pr(session: &Session, number: u64) -> Result<PullRequest, ToolError> {

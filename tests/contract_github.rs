@@ -101,6 +101,7 @@ async fn reads_match_github() {
         "ci_queue",
         "ci_statuses",
         "pull_request_read",
+        "pull_request_comment",
         "pull_request_write",
     ] {
         let cap = report["capabilities"]
@@ -208,6 +209,31 @@ async fn writes_match_github() {
     )
     .await;
     let number = created["pull_request"]["number"].as_u64().unwrap();
+    let posted = common::call(
+        &client,
+        "pull_request",
+        args(json!({
+            "action": "comment", "number": number, "body": "Conversation contract"
+        })),
+    )
+    .await;
+    let page = common::call(
+        &client,
+        "pull_request",
+        args(json!({
+            "action": "comments", "number": number
+        })),
+    )
+    .await;
+    assert!(posted["comment"]["id"].is_u64());
+    assert!(
+        page["comments"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|item| item["id"] == posted["comment"]["id"]
+                && item["body"] == "Conversation contract")
+    );
     let moved = common::try_call(
         &client,
         "pull_request",
